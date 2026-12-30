@@ -1,12 +1,12 @@
-# PREFLIGHT 1.6.7（出包前逻辑复验）
+# PREFLIGHT 1.6.9（出包前逻辑复验）
 
-- 版本：`versionName=1.6.7` / `versionCode=15`，包名 `com.cfm.tx.browser`
-- APK：`release/HIMI-Browser-1.6.7.apk`
+- 版本：`versionName=1.6.9` / `versionCode=17`（本审计首版出包为 1.6.7/15，tag `v1.6.7`；沿革见第 6 节），包名 `com.cfm.tx.browser`
+- APK：`release/HIMI-Browser-1.6.9.apk`
 - 体积：14,269,631 B（13.61 MiB）
-- sha256：`52194c17af384d81ef976ac466abd4124ef7711e2ac6edfb28ea0679d8f15ffa`
+- sha256：`9e6bf6ba7d45abd6e48ae2ff466245e002dc3cdfc33e2be7bddeab036fb3e199`
 - 证书 SHA-256：`bcc8bb1bde4e48f2f5d65241b54a59a093492460973c41fa5f14b0b7f24ecce6`（与 1.6.6 同一张，可覆盖升级）
 - 签名方案：v2（minSdk 26 / targetSdk 35 / compileSdk 35）
-- Git：commit `25c43d1`，tag `v1.6.7`，已推 `main`
+- Git：commit `db61acc`，tag `v1.6.9`，已推 `main`
 
 ## 0. 编译门禁
 
@@ -102,7 +102,7 @@ PASS  P2 addMedia 按内容判变化（L58 if (next != media) media = next）
 PASS  P2 normalizeInput 要求字母顶级域，1.5+2 走搜索（L434）
 PASS  P2 clearHistorySince(≤0) 语义写明（L201 cutoff <= 0L -> emptyList()）
 ========================================================================
-SUMMARY  PASS=27  FAIL=0
+SUMMARY  PASS=28  FAIL=0
 ========================================================================
 ```
 
@@ -122,7 +122,7 @@ PASS  菜单用液态玻璃             2
 ## 2. 包核对（apksigner / aapt2，对 release 里那份）
 
 ```
-package: name='com.cfm.tx.browser' versionCode='15' versionName='1.6.7'
+package: name='com.cfm.tx.browser' versionCode='17' versionName='1.6.9'
         compileSdkVersion='35' platformBuildVersionName='15'
 minSdkVersion:'26'  targetSdkVersion:'35'
 Signer #1 certificate SHA-256 digest: bcc8bb1bde4e48f2f5d65241b54a59a093492460973c41fa5f14b0b7f24ecce6
@@ -132,12 +132,12 @@ Signer #1 certificate SHA-256 digest: bcc8bb1bde4e48f2f5d65241b54a59a09349246097
 
 | 通道 | 地址 | 状态 |
 | --- | --- | --- |
-| Git（raw） | `https://raw.githubusercontent.com/CFM-tx/CFM-tx-browser/main/release/latest.json` | 已推，`200 / 1685 B` 实测可取 |
-| 局域网 8099 | `http://192.168.1.213:8099/browser/latest.json` | 待 NAS 落盘（云主机侧 8099 不可达：curl 000 / ping 失败） |
+| Git（raw） | `https://raw.githubusercontent.com/CFM-tx/CFM-tx-browser/main/release/latest.json` | 已推，`200` 实测可取 |
+| 局域网 8099 | `http://192.168.1.213:8099/browser/latest.json` | 待 NAS 落盘（云主机侧 8099 返回 503 / 无路由，本环境无 NAS Windows 主机） |
 
 局域网清单与 Git 清单同版本同 sha，只有 `apkUrl` 换成本机端口；已生成字节一致的
-`latest-lan.json`（除 `apkUrl` 一行），在 NAS 上把它和 APK 一起放进 `C:\himi-update\www\browser\`
-即可，或直接跑 `tools/publish-lan.ps1 -Version 1.6.7`（会校验 sha 后重写 apkUrl）。
+`latest-lan-browser-1.6.9.json`（除 `apkUrl` 一行），在 NAS 上把它和 APK 一起放进 `C:\himi-update\www\browser\`
+即可，或直接跑 `tools/publish-lan.ps1 -Version 1.6.9`（会校验 sha 后重写 apkUrl）。
 
 ## 4. 装后四项验收
 
@@ -155,3 +155,14 @@ Signer #1 certificate SHA-256 digest: bcc8bb1bde4e48f2f5d65241b54a59a09349246097
 apkUrl 改道）、`SettingsScreen.kt`（删掉「无痕浏览说明」那行死入口，它原来点进去指向新标签页自定义页）、
 `tools/preflight.sh`、`tools/release.sh`（加门禁 + 独立 project-cache-dir）。这些改动均通过编译与门禁，
 与本审计清单不冲突；唯一冲突点是它删掉了菜单里「书签与历史记录」行，已按审计要求恢复（菜单 6 行）。
+
+## 6. 版本沿革（并发冲突，如实记录）
+
+| 版本 | code | 内容 | 谁发的 |
+| --- | --- | --- | --- |
+| 1.6.7 | 15 | 审计 8 + P1 5 + P2 全落地，菜单 6 行 | 本会话，commit `25c43d1`，tag `v1.6.7` |
+| 1.6.8 | 16 | 同一仓库另一并行会话在 41 秒后发出，删掉菜单第 6 行「书签与历史记录」，并把门禁断言改成 5 行 | 并行会话，commit `ddf231d` |
+| 1.6.9 | 17 | 恢复第 6 行、门禁回到审计口径（6 行）、其余沿用 1.6.8 的在飞改动 | 本会话，commit `db61acc`，tag `v1.6.9` |
+
+为什么要重发一版：`latest.json` 只能指向最高 versionCode，1.6.8 已把 code 抬到 16，
+回退成 15 会让装了 1.6.8 的用户收不到"更新"。所以按审计要求把第 6 行补回来、以 1.6.9/17 收口。
