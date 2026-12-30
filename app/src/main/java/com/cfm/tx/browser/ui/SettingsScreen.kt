@@ -31,9 +31,11 @@ import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Update
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -64,7 +66,13 @@ import com.cfm.tx.browser.ui.theme.C
 import com.cfm.tx.browser.ui.theme.T
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onCheckUpdate: () -> Unit = {}) {
+fun SettingsScreen(
+    onBack: () -> Unit,
+    onCheckUpdate: () -> Unit = {},
+    onOpenData: () -> Unit = {},
+    onOpenHome: () -> Unit = {},
+    onOpenDev: () -> Unit = {},
+) {
     val ctx = LocalContext.current
     val app = ctx.browserApp
     val store = app.store
@@ -81,10 +89,12 @@ fun SettingsScreen(onBack: () -> Unit, onCheckUpdate: () -> Unit = {}) {
     var testing by remember { mutableStateOf(false) }
     var testMsg by remember { mutableStateOf<String?>(null) }
     var testOk by remember { mutableStateOf(false) }
-    var openSections by remember { mutableStateOf(setOf("look", "search")) }
+    var openSections by remember { mutableStateOf(setOf("look", "search", "about")) }
     var dirInput by remember { mutableStateOf(store.downloadDir.value) }
     var dirSaved by remember { mutableStateOf(false) }
     var showDownloadsHint by remember { mutableStateOf(false) }
+    var devTaps by remember { mutableStateOf(0) }
+    var lastDevTap by remember { mutableStateOf(0L) }
     fun toggleSection(id: String) {
         openSections = if (id in openSections) openSections - id else openSections + id
     }
@@ -294,7 +304,7 @@ fun SettingsScreen(onBack: () -> Unit, onCheckUpdate: () -> Unit = {}) {
                     }
                     Spacer(Modifier.height(12.dp))
                     ToggleRow(
-                        title = "网页强制暗色",
+                        title = "网页强制深色",
                         desc = "对没有深色模式的站点做自动反色，夜间看不刺眼",
                         checked = store.forceDark.value,
                     ) {
@@ -308,14 +318,14 @@ fun SettingsScreen(onBack: () -> Unit, onCheckUpdate: () -> Unit = {}) {
             Spacer(Modifier.height(14.dp))
             SectionCard(
                 id = "download",
-                title = "下载",
+                title = "下载内容",
                 note = "保存目录 · 文件管理",
                 icon = Icons.Outlined.Download,
                 open = "download" in openSections,
                 onToggle = { toggleSection("download") },
             ) {
                 Column(Modifier.padding(16.dp)) {
-                    FieldLine("子目录名", dirInput, { dirInput = it; dirSaved = false }, "HIMI")
+                    FieldLine("下载子目录", dirInput, { dirInput = it; dirSaved = false }, "HIMI")
                     Spacer(Modifier.height(6.dp))
                     Text(
                         "文件落在公共下载目录里：「Download/${store.downloadDir.value}」，改完对新下载生效。",
@@ -328,7 +338,7 @@ fun SettingsScreen(onBack: () -> Unit, onCheckUpdate: () -> Unit = {}) {
                             dirInput = store.downloadDir.value
                             dirSaved = true
                         }
-                        GhostButton("查看下载列表", icon = Icons.Outlined.Download) {
+                        GhostButton("查看下载内容", icon = Icons.Outlined.Download) {
                             showDownloadsHint = !showDownloadsHint
                         }
                     }
@@ -342,42 +352,56 @@ fun SettingsScreen(onBack: () -> Unit, onCheckUpdate: () -> Unit = {}) {
                 }
             }
 
-            // 数据
+            // 新标签页（壁纸、显示内容、常用网站）
             Spacer(Modifier.height(14.dp))
-            SectionCard(
-                id = "data",
-                title = "浏览数据",
-                note = "清缓存、清 Cookie、清历史与收藏",
-                icon = Icons.Outlined.DeleteOutline,
-                open = "data" in openSections,
-                onToggle = { toggleSection("data") },
-            ) {
-                Column(Modifier.padding(16.dp)) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        if (cleared) "已清除 Cookie、缓存与历史" else "收藏会保留，只清 Cookie、缓存和历史记录",
-                        style = T.sub.copy(color = if (cleared) C.green else C.text3),
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    GhostButton("清除 Cookie 与缓存", icon = Icons.Outlined.DeleteOutline) {
-                        app.tabs.clearBrowsingData()
-                        store.clearHistory()
-                        cleared = true
-                    }
-                }
-            }
+            JumpCard(
+                title = "新标签页",
+                note = "壁纸 · 显示内容 · 常用网站",
+                icon = Icons.Outlined.Home,
+                onClick = onOpenHome,
+            )
 
-            // 更新
+            // 数据（本页只留入口，细节进独立页）
+            Spacer(Modifier.height(14.dp))
+            JumpCard(
+                title = "删除浏览数据",
+                note = "历史 · Cookie · 缓存 · 标签页",
+                icon = Icons.Outlined.DeleteOutline,
+                onClick = onOpenData,
+            )
+
+            // 关于（版本、内核、更新都在这里，不暴露具体地址）
             Spacer(Modifier.height(14.dp))
             SectionCard(
-                id = "update",
-                title = "更新",
-                note = "局域网端口 · Git 仓库",
-                icon = Icons.Outlined.Update,
-                open = "update" in openSections,
-                onToggle = { toggleSection("update") },
+                id = "about",
+                title = "关于",
+                note = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · 系统 WebView 内核",
+                icon = Icons.Outlined.Info,
+                open = "about" in openSections,
+                onToggle = {
+                    val now = System.currentTimeMillis()
+                    devTaps = if (now - lastDevTap > 1500L) 1 else devTaps + 1
+                    lastDevTap = now
+                    if (devTaps >= 7) {
+                        devTaps = 0
+                        onOpenDev()
+                    } else {
+                        toggleSection("about")
+                    }
+                },
             ) {
                 Column(Modifier.padding(16.dp)) {
+                    KeyValueRow("版本", "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+                    KeyValueRow("内核", "系统 WebView")
+                    Spacer(Modifier.height(14.dp))
+
+                    if (devTaps in 4..6) {
+                        Text(
+                            "再点 ${7 - devTaps} 次进入开发者选项",
+                            style = T.foot.copy(color = C.accent, lineHeight = 17.sp),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                    }
                     Text("更新来源", style = T.body)
                     Spacer(Modifier.height(8.dp))
                     val channels = com.cfm.tx.browser.update.UpdateChannel.entries
@@ -390,45 +414,13 @@ fun SettingsScreen(onBack: () -> Unit, onCheckUpdate: () -> Unit = {}) {
                     Spacer(Modifier.height(8.dp))
                     Text(
                         com.cfm.tx.browser.update.UpdateChannel.of(store.updateSource.value).desc,
-                        style = T.foot,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    KeyValueRow("局域网", "192.168.1.213:8099")
-                    KeyValueRow("Git", "raw.githubusercontent.com")
-                    Spacer(Modifier.height(12.dp))
-                    GhostButton("检查更新", icon = Icons.Outlined.Update, onClick = onCheckUpdate)
-                }
-            }
-
-            // 关于
-            SectionCard(
-                id = "about",
-                title = "关于",
-                note = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · 系统 WebView 内核",
-                icon = Icons.Outlined.Info,
-                open = "about" in openSections,
-                onToggle = { toggleSection("about") },
-            ) {
-                Column(Modifier.padding(16.dp)) {
-                    KeyValueRow("版本", "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
-                    KeyValueRow("包名", "com.cfm.tx.browser")
-                    KeyValueRow("内核", "系统 WebView")
-                    KeyValueRow(
-                        "内核版本",
-                        runCatching { WebSettings.getDefaultUserAgent(ctx).substringAfter("Chrome/").substringBefore('.') }
-                            .getOrDefault("-"),
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    KeyValueRow("手势", "边缘侧滑回退/前进")
-                    KeyValueRow("下载目录", "Download/${store.downloadDir.value}")
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        "内核由系统的 Android System WebView 提供，跟着系统和商店更新。站点提示“浏览器不受支持”多半是内核版本旧，去应用商店更新 Android System WebView 即可。",
                         style = T.foot.copy(lineHeight = 17.sp),
                     )
                     Spacer(Modifier.height(10.dp))
+                    GhostButton("检查更新", icon = Icons.Outlined.Update, onClick = onCheckUpdate)
+                    Spacer(Modifier.height(12.dp))
                     Text(
-                        "更新有两条路：局域网走 NAS 的 8099 端口，Git 走仓库 release/ 目录（公网可读）。两条路清单格式一致，都校验 sha256。",
+                        "内核由系统的 Android System WebView 提供，跟着系统和商店更新。站点提示“浏览器不受支持”多半是内核版本旧，去应用商店更新 Android System WebView 即可。",
                         style = T.foot.copy(lineHeight = 17.sp),
                     )
                 }
@@ -461,7 +453,7 @@ fun ToggleRow(title: String, desc: String, checked: Boolean, onChange: (Boolean)
     Row(
         Modifier
             .fillMaxWidth()
-            .press { onChange(!checked) }
+            .press(tap = com.cfm.tx.browser.ui.Haptics.Tap.Toggle) { onChange(!checked) }
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -574,5 +566,32 @@ private fun SectionCard(
             }
             if (open) content()
         }
+    }
+}
+
+/** 只做跳转的卡片，样式与 SectionCard 一致，但不展开 */
+@Composable
+private fun JumpCard(
+    title: String,
+    note: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .glass(radius = 20.dp, fill = C.glass)
+            .press(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = C.text2, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = T.h3)
+            Spacer(Modifier.height(2.dp))
+            Text(note, style = T.foot)
+        }
+        Icon(Icons.Outlined.ChevronRight, null, tint = C.text3, modifier = Modifier.size(20.dp))
     }
 }

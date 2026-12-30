@@ -39,6 +39,38 @@ class Store(ctx: Context) {
     /** 页面默认缩放百分比：只缩放文字，不改布局 */
     val pageZoom = mutableStateOf(sp.getInt("page_zoom", 100))
 
+    /** 触感强度：0 关 / 1 轻 / 2 标准 / 3 明显 */
+    val hapticLevel = mutableStateOf(sp.getInt("haptic_level", 2))
+
+    fun setHapticLevel(lv: Int) {
+        hapticLevel.value = lv.coerceIn(0, 3)
+        sp.edit().putInt("haptic_level", lv.coerceIn(0, 3)).apply()
+    }
+
+    /** 起始页壁纸（content:// Uri，空表示纯色底） */
+    val wallpaperUri = mutableStateOf(sp.getString("wallpaper_uri", "").orEmpty())
+
+    /** 起始页各模块开关 */
+    val homeSearch = mutableStateOf(sp.getBoolean("home_search", true))
+    val homeShortcuts = mutableStateOf(sp.getBoolean("home_shortcuts", true))
+    val homeRecent = mutableStateOf(sp.getBoolean("home_recent", true))
+    val homeBookmarks = mutableStateOf(sp.getBoolean("home_bookmarks", true))
+
+    fun setWallpaper(uri: String) {
+        wallpaperUri.value = uri
+        sp.edit().putString("wallpaper_uri", uri).apply()
+    }
+
+    fun setHomeSection(key: String, on: Boolean) {
+        sp.edit().putBoolean(key, on).apply()
+        when (key) {
+            "home_search" -> homeSearch.value = on
+            "home_shortcuts" -> homeShortcuts.value = on
+            "home_recent" -> homeRecent.value = on
+            "home_bookmarks" -> homeBookmarks.value = on
+        }
+    }
+
     /** 更新渠道：0 自动 / 1 局域网端口 / 2 Git 仓库 */
     val updateSource = mutableStateOf(sp.getInt("update_source", 0))
 
@@ -118,6 +150,12 @@ class Store(ctx: Context) {
         if (url.isBlank() || url.startsWith("about:")) return
         val list = history.value.filterNot { sameUrl(it.url, url) }
         history.value = (listOf(LinkItem(title.ifBlank { hostOf(url) }, url, System.currentTimeMillis())) + list).take(300)
+        write("history", history.value)
+    }
+
+    /** 只删某个时间点之后的记录（对应「过去 N 小时/天」） */
+    fun clearHistorySince(cutoff: Long) {
+        history.value = if (cutoff <= 0L) emptyList() else history.value.filter { it.time < cutoff }
         write("history", history.value)
     }
 

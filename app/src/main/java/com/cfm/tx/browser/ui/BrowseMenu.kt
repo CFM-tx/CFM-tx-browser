@@ -108,20 +108,20 @@ fun BrowseMenu(
                     Modifier.fillMaxWidth().padding(horizontal = 10.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                 ) {
-                    QuickTile(Icons.Outlined.Add, "新标签") { actions.onNewTab() }
-                    QuickTile(Icons.Outlined.VisibilityOff, "无痕") { actions.onNewIncognito() }
-                    QuickTile(Icons.Outlined.History, "历史") { actions.onHistory() }
-                    QuickTile(Icons.Outlined.Download, "下载") { actions.onDownloads() }
+                    QuickTile(Icons.Outlined.Add, "新建标签页") { actions.onNewTab() }
+                    QuickTile(Icons.Outlined.VisibilityOff, "无痕标签页") { actions.onNewIncognito() }
+                    QuickTile(Icons.Outlined.History, "历史记录") { actions.onHistory() }
+                    QuickTile(Icons.Outlined.Download, "下载内容") { actions.onDownloads() }
                 }
 
-                GroupLabel("本页")
+                GroupLabel("当前网页")
                 MenuRow(
                     icon = if (bookmarked) Icons.Outlined.Star else Icons.Outlined.StarBorder,
-                    label = if (bookmarked) "取消收藏" else "收藏本页",
+                    label = if (bookmarked) "移除书签" else "添加书签",
                     enabled = hasPage,
                 ) { actions.onToggleBookmark() }
-                MenuRow(Icons.Outlined.Add, "添加到主页", enabled = hasPage) { actions.onAddShortcut() }
-                MenuRow(Icons.Outlined.ContentCopy, "复制链接", enabled = hasPage) { actions.onCopyLink() }
+                MenuRow(Icons.Outlined.Add, "添加到主屏幕", enabled = hasPage) { actions.onAddShortcut() }
+                MenuRow(Icons.Outlined.ContentCopy, "复制链接地址", enabled = hasPage) { actions.onCopyLink() }
                 MenuRow(Icons.Outlined.Share, "分享", enabled = hasPage) { actions.onShare() }
                 MenuRow(Icons.Outlined.Search, "在网页中查找", enabled = hasPage) { actions.onFind() }
                 MenuRow(Icons.Outlined.MenuBook, "阅读模式", enabled = hasPage) { actions.onRead() }
@@ -130,7 +130,7 @@ fun BrowseMenu(
                     if (mediaCount > 0) "播放视频（$mediaCount）" else "播放视频",
                     enabled = hasPage,
                 ) { actions.onMedia() }
-                MenuRow(Icons.Outlined.Print, "打印 / 存为 PDF", enabled = hasPage) { actions.onPrint() }
+                MenuRow(Icons.Outlined.Print, "打印", enabled = hasPage) { actions.onPrint() }
 
                 GroupLabel("显示")
                 MenuRow(
@@ -145,12 +145,12 @@ fun BrowseMenu(
                 ) { actions.onToggleDesktop() }
                 MenuRow(
                     Icons.Outlined.DarkMode,
-                    if (forceDark) "网页强制暗色（已开）" else "网页强制暗色",
+                    if (forceDark) "网页强制深色（已开）" else "网页强制深色",
                     trailing = if (forceDark) "开" else "关",
                 ) { actions.onToggleDark() }
 
                 GroupLabel("应用")
-                MenuRow(Icons.Outlined.Bookmarks, "书签与历史") { actions.onLibrary() }
+                MenuRow(Icons.Outlined.Bookmarks, "书签与历史记录") { actions.onLibrary() }
                 MenuRow(Icons.Outlined.AutoAwesome, "AI 助手", enabled = hasPage) { actions.onAi() }
                 MenuRow(Icons.Outlined.Settings, "设置") { actions.onSettings() }
             }

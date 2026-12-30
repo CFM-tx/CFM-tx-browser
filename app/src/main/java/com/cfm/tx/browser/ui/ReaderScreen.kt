@@ -118,7 +118,7 @@ fun DownloadsScreen(onBack: () -> Unit) {
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        TopBar("下载", subtitle = "保存在 Download/$dir", onBack = onBack)
+        TopBar("下载内容", subtitle = "保存在 Download/$dir", onBack = onBack)
 
         // 保存位置：一眼能看到、能复制
         Row(
@@ -219,7 +219,7 @@ fun DownloadsScreen(onBack: () -> Unit) {
                                 }
                             }
                             if (row.remoteUrl.isNotBlank()) {
-                                GhostButton("复制链接") {
+                                GhostButton("复制链接地址") {
                                     val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
                                         as android.content.ClipboardManager
                                     cm.setPrimaryClip(

@@ -38,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -59,7 +60,12 @@ fun Modifier.glass(
 
 /** 按下回弹 + 无涟漪，替代 Material 默认按钮反馈 */
 @Composable
-fun Modifier.press(enabled: Boolean = true, onClick: () -> Unit): Modifier {
+fun Modifier.press(
+    enabled: Boolean = true,
+    tap: Haptics.Tap = Haptics.Tap.Light,
+    onClick: () -> Unit,
+): Modifier {
+    val ctx = LocalContext.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -73,7 +79,10 @@ fun Modifier.press(enabled: Boolean = true, onClick: () -> Unit): Modifier {
             interactionSource = interaction,
             indication = null,
             enabled = enabled,
-            onClick = onClick,
+            onClick = {
+                Haptics.play(ctx, tap)
+                onClick()
+            },
         )
 }
 
@@ -105,7 +114,7 @@ fun PrimaryButton(
             .height(46.dp)
             .clip(RoundedCornerShape(23.dp))
             .background(if (enabled) C.accent else C.glassStrong)
-            .press(enabled = enabled, onClick = onClick)
+            .press(enabled = enabled, tap = Haptics.Tap.Confirm, onClick = onClick)
             .padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
@@ -177,7 +186,7 @@ fun Segment(items: List<String>, selected: Int, onSelect: (Int) -> Unit, modifie
                     .padding(horizontal = 3.dp)
                     .clip(RoundedCornerShape(15.dp))
                     .background(if (on) C.text else Color.Transparent)
-                    .press { onSelect(i) },
+                    .press(tap = Haptics.Tap.Toggle) { onSelect(i) },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(

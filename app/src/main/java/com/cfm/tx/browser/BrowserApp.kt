@@ -22,6 +22,7 @@ class BrowserApp : Application() {
         ai = AiSettings(this)
         aiClient = AiClient(ai)
         tabs.newTab()
+        com.cfm.tx.browser.ui.Haptics.level = store.hapticLevel.value
         applyTheme()
     }
 

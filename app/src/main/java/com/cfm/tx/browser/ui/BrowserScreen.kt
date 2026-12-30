@@ -55,6 +55,13 @@ import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.material.icons.outlined.ViewList
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -112,6 +119,9 @@ fun BrowserScreen() {
     var showMenu by remember { mutableStateOf(false) }
     var showTabs by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var showData by remember { mutableStateOf(false) }
+    var showHome by remember { mutableStateOf(false) }
+    var showDev by remember { mutableStateOf(false) }
     var showZoom by remember { mutableStateOf(false) }
     var libraryTab by remember { mutableIntStateOf(-1) }
     var showAi by remember { mutableStateOf(false) }
@@ -200,6 +210,9 @@ fun BrowserScreen() {
             update != null -> { update = null; return true }
             showAi -> { showAi = false; return true }
             libraryTab >= 0 -> { libraryTab = -1; return true }
+            showDev -> { showDev = false; return true }
+            showHome -> { showHome = false; return true }
+            showData -> { showData = false; return true }
             showSettings -> { showSettings = false; return true }
             showMenu -> { showMenu = false; return true }
             showTabs -> { showTabs = false; return true }
@@ -237,7 +250,7 @@ fun BrowserScreen() {
     BackHandler { stepBack(allowExit = true) }
 
     // 边缘手势要归自己：把系统返回手势从屏幕两侧窄带里让出来
-    val chromeVisible = !webFull && !showSettings && !showAi && libraryTab < 0 &&
+    val chromeVisible = !webFull && !showSettings && !showData && !showHome && !showDev && !showAi && libraryTab < 0 &&
         playing == null && reader == null && !showDownloads
     LaunchedEffect(chromeVisible) {
         (act as? MainActivity)?.setEdgeGestureExclusion(chromeVisible)
@@ -413,6 +426,11 @@ fun BrowserScreen() {
                         onRemoveShortcut = { store.removeShortcut(it) },
                         onManageBookmarks = { libraryTab = 0 },
                         onManageHistory = { libraryTab = 1 },
+                        wallpaper = store.wallpaperUri.value,
+                        showSearch = store.homeSearch.value,
+                        showShortcuts = store.homeShortcuts.value,
+                        showRecent = store.homeRecent.value,
+                        showBookmarks = store.homeBookmarks.value,
                     )
                 }
 
@@ -487,7 +505,7 @@ fun BrowserScreen() {
                     enabled = active?.canForward == true,
                 ) { active?.web?.goForward() }
                 Box {
-                    BottomAction(Icons.Outlined.Layers, "标签") { showTabs = true }
+                    BottomAction(Icons.Outlined.Layers, "标签页") { showTabs = true }
                     if (controller.tabs.size > 1) {
                         Box(
                             Modifier
@@ -501,7 +519,7 @@ fun BrowserScreen() {
                         }
                     }
                 }
-                BottomAction(Icons.Outlined.Home, "主页") {
+                BottomAction(Icons.Outlined.Home, "新标签页") {
                     if (controller.tabs.size == 1) {
                         controller.active()?.web?.loadUrl("about:blank")
                     } else {
@@ -654,6 +672,10 @@ fun BrowserScreen() {
                 onClose = { controller.closeTab(it) },
                 onNew = {
                     controller.newTab()
+                    showTabs = false
+                },
+                onCloseAll = {
+                    controller.closeAll()
                     showTabs = false
                 },
                 onDismiss = { showTabs = false },
@@ -818,9 +840,33 @@ fun BrowserScreen() {
             }
         }
 
+        if (showData) {
+            DataScreen(onBack = { showData = false })
+        }
+
+        if (showHome) {
+            HomeCustomizeScreen(onBack = { showHome = false })
+        }
+
+        if (showDev) {
+            DevScreen(onBack = { showDev = false })
+        }
+
         if (showSettings) {
             SettingsScreen(
                 onBack = { showSettings = false },
+                onOpenData = {
+                    showSettings = false
+                    showData = true
+                },
+                onOpenHome = {
+                    showSettings = false
+                    showHome = true
+                },
+                onOpenDev = {
+                    showSettings = false
+                    showDev = true
+                },
                 onCheckUpdate = {
                     showSettings = false
                     scope.launch {
@@ -1032,7 +1078,7 @@ private fun ErrorOverlay(
         Row {
             PrimaryButton("重试", onClick = onRetry)
             Spacer(Modifier.width(10.dp))
-            GhostButton("复制链接", icon = Icons.Outlined.ContentCopy, onClick = onCopy)
+            GhostButton("复制链接地址", icon = Icons.Outlined.ContentCopy, onClick = onCopy)
         }
         Spacer(Modifier.height(10.dp))
         GhostButton("搜一下这个地址", icon = Icons.Outlined.Search, onClick = onSearch)
@@ -1078,45 +1124,87 @@ private fun TabsSheet(
     onSelect: (Long) -> Unit,
     onClose: (Tab) -> Unit,
     onNew: () -> Unit,
+    onCloseAll: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    Box(Modifier.fillMaxSize().background(C.scrim).press(onClick = onDismiss)) {
-        Column(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .padding(12.dp)
-                .glass(radius = 24.dp, fill = C.sheet)
-                .padding(14.dp),
+    var grid by remember { mutableStateOf(true) }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(C.bg)
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("标签（${tabs.size}）", style = T.h3, modifier = Modifier.weight(1f))
-                GhostButton("新建", icon = Icons.Outlined.Add, onClick = onNew)
+            Box(
+                Modifier
+                    .size(44.dp)
+                    .background(C.accent, CircleShape)
+                    .press(onClick = onNew),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Outlined.Add, "新建标签页", tint = Color.White, modifier = Modifier.size(22.dp))
             }
-            Spacer(Modifier.height(10.dp))
-            LazyColumn(Modifier.fillMaxWidth().height(320.dp)) {
+            Spacer(Modifier.width(12.dp))
+            Box(
+                Modifier
+                    .height(30.dp)
+                    .background(C.glassSoft, RoundedCornerShape(15.dp))
+                    .padding(horizontal = 12.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("${tabs.size}", style = T.sub.copy(color = C.text2))
+            }
+            Spacer(Modifier.weight(1f))
+            CircleIconButton(
+                if (grid) Icons.Outlined.ViewList else Icons.Outlined.GridView,
+                { grid = !grid },
+                if (grid) "切换为列表" else "切换为网格",
+            )
+            Spacer(Modifier.width(6.dp))
+            CircleIconButton(Icons.Outlined.DeleteSweep, onCloseAll, "关闭全部标签页")
+            Spacer(Modifier.width(6.dp))
+            CircleIconButton(Icons.Outlined.Close, onDismiss, "关闭")
+        }
+
+        if (tabs.isEmpty()) {
+            EmptyState(Icons.Outlined.Layers, "没有打开的标签页", "点左上角的加号开一个")
+        } else if (grid) {
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(150.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                gridItems(tabs, key = { it.id }) { tab ->
+                    TabCard(tab, tab.id == activeId, onSelect, onClose)
+                }
+            }
+        } else {
+            LazyColumn(
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                modifier = Modifier.fillMaxSize(),
+            ) {
                 items(tabs, key = { it.id }) { tab ->
                     val on = tab.id == activeId
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 3.dp)
-                            .glass(radius = 14.dp, fill = if (on) C.glassStrong else C.glassSoft)
-                            .press { onSelect(tab.id) }
-                            .padding(horizontal = 14.dp, vertical = 11.dp),
+                            .padding(vertical = 4.dp)
+                            .glass(radius = 16.dp, fill = if (on) C.glassStrong else C.glassSoft)
+                            .press(onClick = { onSelect(tab.id) })
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (tab.incognito) {
-                                    Text("无痕 · ", style = T.foot.copy(color = C.purple))
-                                }
-                                Text(
-                                    tab.displayTitle,
-                                    style = T.body,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                                if (tab.incognito) Text("无痕 · ", style = T.foot.copy(color = C.purple))
+                                Text(tab.displayTitle, style = T.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             Text(
                                 tab.url.substringAfter("://").ifBlank { "空白页" },
@@ -1127,9 +1215,9 @@ private fun TabsSheet(
                         }
                         Icon(
                             Icons.Outlined.Close,
-                            "关闭标签",
+                            "关闭标签页",
                             tint = C.text3,
-                            modifier = Modifier.size(16.dp).press { onClose(tab) },
+                            modifier = Modifier.size(16.dp).press(onClick = { onClose(tab) }),
                         )
                     }
                 }
@@ -1137,3 +1225,51 @@ private fun TabsSheet(
         }
     }
 }
+
+/** 网格里的一张标签页卡片：缩略图打底，标题压在底部 */
+@Composable
+private fun TabCard(tab: Tab, active: Boolean, onSelect: (Long) -> Unit, onClose: (Tab) -> Unit) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(190.dp)
+            .glass(
+                radius = 18.dp,
+                fill = if (active) C.glassStrong else C.glassSoft,
+                stroke = if (active) C.accent else C.stroke,
+            )
+            .press(onClick = { onSelect(tab.id) })
+            .padding(10.dp),
+    ) {
+        tab.thumb?.let { bmp ->
+            Image(
+                bitmap = bmp.asImageBitmap(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().background(C.bg, RoundedCornerShape(12.dp)),
+            )
+        }
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Bottom) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (tab.incognito) Text("无痕 · ", style = T.foot.copy(color = C.purple))
+                Text(
+                    tab.displayTitle,
+                    style = T.sub.copy(color = C.text),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Box(
+            Modifier
+                .align(Alignment.TopEnd)
+                .size(24.dp)
+                .background(C.scrim, CircleShape)
+                .press(onClick = { onClose(tab) }),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Outlined.Close, "关闭标签页", tint = Color.White, modifier = Modifier.size(14.dp))
+        }
+    }
+}
+

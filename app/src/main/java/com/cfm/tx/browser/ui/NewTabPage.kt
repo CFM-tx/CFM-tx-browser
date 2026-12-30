@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -68,6 +69,11 @@ fun NewTabPage(
     onRemoveShortcut: (String) -> Unit,
     onManageBookmarks: () -> Unit,
     onManageHistory: () -> Unit,
+    wallpaper: String = "",
+    showSearch: Boolean = true,
+    showShortcuts: Boolean = true,
+    showRecent: Boolean = true,
+    showBookmarks: Boolean = true,
 ) {
     var query by remember { mutableStateOf("") }
     var adding by remember { mutableStateOf(false) }
@@ -82,12 +88,29 @@ fun NewTabPage(
         query = ""
     }
 
+    Box(Modifier.fillMaxSize().background(C.bg)) {
+        WallpaperImage(wallpaper, Modifier.fillMaxSize())
+        if (wallpaper.isNotBlank()) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                C.bg.copy(alpha = if (C.light) 0.55f else 0.72f),
+                                C.bg.copy(alpha = if (C.light) 0.92f else 0.96f),
+                            ),
+                        ),
+                    ),
+            )
+        }
+
     LazyColumn(
-        Modifier.fillMaxSize().background(C.bg),
+        Modifier.fillMaxSize(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp),
     ) {
         // 搜索
-        item {
+        if (showSearch) item {
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -128,7 +151,8 @@ fun NewTabPage(
         }
 
         // 常用站点
-        item { SectionLabel("常用站点 · 长按可删除", Modifier.padding(top = 14.dp)) }
+        if (showShortcuts) {
+            item { SectionLabel("常用站点 · 长按可删除", Modifier.padding(top = 14.dp)) }
 
         val cells = (shortcuts.map { ShortcutCell.Item(it) } + ShortcutCell.Add)
         items(cells.chunked(4), key = { row -> "row-" + (row.firstOrNull()?.key ?: "x") }) { row ->
@@ -152,12 +176,13 @@ fun NewTabPage(
                 repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
+        }
 
         // 收藏
-        if (bookmarks.isNotEmpty()) {
+        if (showBookmarks && bookmarks.isNotEmpty()) {
             item {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    SectionLabel("收藏", Modifier.weight(1f))
+                    SectionLabel("书签", Modifier.weight(1f))
                     Text("管理", style = T.foot.copy(color = C.accent), modifier = Modifier.press { onManageBookmarks() })
                 }
             }
@@ -167,11 +192,11 @@ fun NewTabPage(
         }
 
         // 历史
-        if (history.isNotEmpty()) {
+        if (showRecent && history.isNotEmpty()) {
             item {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    SectionLabel("最近访问", Modifier.weight(1f))
-                    Text("历史", style = T.foot.copy(color = C.accent), modifier = Modifier.press { onManageHistory() })
+                    SectionLabel("最近访问的网站", Modifier.weight(1f))
+                    Text("历史记录", style = T.foot.copy(color = C.accent), modifier = Modifier.press { onManageHistory() })
                 }
             }
             items(history.take(8), key = { "h-" + it.url }) { h ->
@@ -181,7 +206,7 @@ fun NewTabPage(
 
         if (bookmarks.isEmpty() && history.isEmpty() && shortcuts.isEmpty()) {
             item {
-                EmptyState(Icons.Outlined.Bookmarks, "主页还是空的", "用菜单里的「收藏本页」把常看的站点存下来")
+                EmptyState(Icons.Outlined.Bookmarks, "新标签页还是空的", "用菜单里的「收藏本页」把常看的站点存下来")
             }
         }
 
@@ -189,17 +214,18 @@ fun NewTabPage(
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 GhostButton("书签", icon = Icons.Outlined.Bookmarks, onClick = onManageBookmarks)
-                GhostButton("历史", icon = Icons.Outlined.History, onClick = onManageHistory)
+                GhostButton("历史记录", icon = Icons.Outlined.History, onClick = onManageHistory)
             }
         }
         item { Spacer(Modifier.height(20.dp)) }
+    }
     }
 
     // 添加常用站点
     if (adding) {
         Sheet(onDismiss = { adding = false }) {
             Column(Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) {
-                Text("添加到主页", style = T.h3)
+                Text("添加到主屏幕", style = T.h3)
                 Spacer(Modifier.height(10.dp))
                 Row(
                     Modifier
@@ -260,6 +286,7 @@ private sealed interface ShortcutCell {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ShortcutTile(item: LinkItem, onClick: () -> Unit, onLongClick: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val letter = item.title.take(1).ifBlank { "?" }
     val palette = listOf(C.accent, C.purple, C.teal, C.green, C.orange)
     val color = palette[(item.url.hashCode().let { if (it < 0) -it else it }) % palette.size]
@@ -272,8 +299,14 @@ private fun ShortcutTile(item: LinkItem, onClick: () -> Unit, onLongClick: () ->
             .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                onClick = onClick,
-                onLongClick = onLongClick,
+                onClick = {
+                    Haptics.play(ctx, Haptics.Tap.Light)
+                    onClick()
+                },
+                onLongClick = {
+                    Haptics.play(ctx, Haptics.Tap.Long)
+                    onLongClick()
+                },
             )
             .padding(vertical = 10.dp, horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

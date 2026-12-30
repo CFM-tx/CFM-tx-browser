@@ -60,7 +60,7 @@ class Tab(val id: Long, val web: WebView, val incognito: Boolean = false) {
     var thumb: android.graphics.Bitmap? = null
 
     val blank: Boolean get() = url.isBlank()
-    val displayTitle: String get() = title.ifBlank { url.substringAfter("://").substringBefore('/') }.ifBlank { "新标签" }
+    val displayTitle: String get() = title.ifBlank { url.substringAfter("://").substringBefore('/') }.ifBlank { "新建标签页" }
 }
 
 /**
@@ -163,6 +163,24 @@ class TabsController(
             }
             tab.web.reload()
         }
+    }
+
+    /** 只清缓存，不动 Cookie 和登录态 */
+    fun clearCacheOnly() {
+        WebView(ctx).clearCache(true)
+        tabs.forEach { it.web.clearCache(true) }
+        runCatching { ctx.cacheDir.deleteRecursively() }
+    }
+
+    /** 关掉所有标签，留一个新的起始页 */
+    fun closeAll() {
+        tabs.toList().forEach { tab ->
+            tab.web.stopLoading()
+            tab.web.loadUrl("about:blank")
+            tab.web.destroy()
+        }
+        tabs.clear()
+        newTab()
     }
 
     fun clearBrowsingData() {
