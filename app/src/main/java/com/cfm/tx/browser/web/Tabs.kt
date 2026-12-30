@@ -77,6 +77,9 @@ class TabsController(
 
     /** 长按网页的回调，由界面层接手出浮层 */
     var onLongPress: ((HitInfo) -> Unit)? = null
+
+    /** 网页里的播放器开始播时回调，界面层直接换成内置播放器 */
+    var onOpenVideo: ((String) -> Unit)? = null
     private var seq = 1L
 
     fun active(): Tab? = tabs.firstOrNull { it.id == activeId } ?: tabs.firstOrNull()
@@ -226,20 +229,34 @@ class TabsController(
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
         web.setDownloadListener(downloadListener)
+        web.addJavascriptInterface(object {
+            @android.webkit.JavascriptInterface
+            fun openVideo(url: String) {
+                web.post { onOpenVideo?.invoke(url.orEmpty()) }
+            }
+        }, "HimiNative")
         web.setOnLongClickListener {
             val hit = web.hitTestResult
             val extra = hit.extra?.trim().orEmpty()
             val info = when (hit.type) {
+                // 输入框、普通文字都交给 WebView 自己：长按选择文字、复制、全选
                 WebView.HitTestResult.EDIT_TEXT_TYPE -> return@setOnLongClickListener false
                 WebView.HitTestResult.IMAGE_TYPE -> HitInfo("image", extra, null)
-                // 10/11 是 WebView 里视频元素的命中类型，公开常量在部分 SDK 上取不到，用数值判断
-                10, 11 -> if (isMediaUrl(extra) || extra.startsWith("http")) HitInfo("video", extra, null)
-                else HitInfo("none", null, null)
                 WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE ->
                     if (isImageUrl(extra)) HitInfo("image", extra, null) else HitInfo("link", extra, null)
                 WebView.HitTestResult.SRC_ANCHOR_TYPE ->
                     if (isMediaUrl(extra)) HitInfo("video", extra, null) else HitInfo("link", extra, null)
+                // 10/11 是 WebView 里视频元素的命中类型，公开常量在部分 SDK 上取不到，用数值判断
+                10, 11 -> if (isMediaUrl(extra) || extra.startsWith("http")) {
+                    HitInfo("video", extra, null)
+                } else {
+                    HitInfo("none", null, null)
+                }
                 else -> HitInfo("none", null, null)
+            }
+            if (info.kind == "none") {
+                // 没命中链接/图片/视频：不拦，让网页自己的长按选择与复制菜单出来
+                return@setOnLongClickListener false
             }
             onLongPress?.invoke(info)
             true
@@ -294,6 +311,7 @@ class TabsController(
                 tab.canForward = view.canGoForward()
                 if (!tab.incognito && !tab.url.startsWith("about:")) store.addHistory(tab.title, tab.url)
                 view.post { tab.thumb = com.cfm.tx.browser.web.Thumbs.capture(view) }
+                view.evaluateJavascript(TAKEOVER_JS, null)
                 view.evaluateJavascript(SNIFF_JS) { raw ->
                     runCatching {
                         if (raw.isBlank() || raw == "null") return@runCatching
@@ -410,6 +428,30 @@ fun looksPrivate(host: String): Boolean {
 }
 
 /** 页面里现成的 <video> 源（含 blob 之外的直链），页面自己的播放器加载完才有值 */
+/**
+ * 页面里只要有 video 开始播放，就暂停网页那一份并通知 App，
+ * 统一交给内置播放器（Media3）。网页内全屏接管时用 window.__himiAllowInline 放行。
+ */
+private const val TAKEOVER_JS = """
+(function(){
+  try {
+    if (window.__himiTakeover) return 'ok';
+    window.__himiTakeover = 1;
+    document.addEventListener('play', function(e){
+      try {
+        var v = e.target;
+        if (!v || v.tagName !== 'VIDEO') return;
+        if (window.__himiAllowInline) return;
+        try { v.pause(); } catch(x){}
+        var src = v.currentSrc || v.src || '';
+        if (window.HimiNative && window.HimiNative.openVideo) window.HimiNative.openVideo(src);
+      } catch(x){}
+    }, true);
+    return 'ok';
+  } catch (e) { return 'err'; }
+})()
+"""
+
 private const val SNIFF_JS = """
 (function(){
   try {

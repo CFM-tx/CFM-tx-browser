@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.CropFree
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
@@ -76,6 +77,7 @@ fun VideoPlayerScreen(
     pageUrl: String = "",
     onBack: () -> Unit,
     onFallback: (() -> Unit)? = null,
+    onDownload: (() -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
     val activity = ctx as? android.app.Activity
@@ -161,7 +163,10 @@ fun VideoPlayerScreen(
     }
 
     DisposableEffect(Unit) {
+        // 播放时别让屏幕自己灭
+        activity?.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         onDispose {
+            activity?.window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             val ctrl = activity?.let { androidx.core.view.WindowCompat.getInsetsController(it.window, it.window.decorView) }
             ctrl?.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
             activity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
@@ -175,6 +180,11 @@ fun VideoPlayerScreen(
     var controls by remember { mutableStateOf(true) }
     var seekPreview by remember { mutableStateOf<Long?>(null) }
     var errorText by remember { mutableStateOf<String?>(null) }
+    var resumeTip by remember { mutableStateOf<String?>(null) }
+
+    // 记着看到哪儿，下次同一个地址接着看
+    val posKey = remember(url) { "pos_" + url.hashCode().toUInt().toString(16) }
+    val prefs = remember { ctx.getSharedPreferences("player-pos", android.content.Context.MODE_PRIVATE) }
 
     DisposableEffect(url, headerMode) {
         val listener = object : Player.Listener {
@@ -186,6 +196,12 @@ fun VideoPlayerScreen(
                 if (state == Player.STATE_READY) {
                     duration = player.duration.coerceAtLeast(0)
                     errorText = null
+                    val saved = prefs.getLong(posKey, 0L)
+                    if (saved > 5_000L && duration > saved + 10_000L) {
+                        player.seekTo(saved)
+                        position = saved
+                        resumeTip = "接着上次看到 ${fmt(saved)} 播放"
+                    }
                 }
             }
 
@@ -210,6 +226,17 @@ fun VideoPlayerScreen(
         onDispose {
             player.removeListener(listener)
             player.release()
+        }
+    }
+
+    DisposableEffect(player) {
+        onDispose { runCatching { prefs.edit().putLong(posKey, player.currentPosition).apply() } }
+    }
+
+    LaunchedEffect(resumeTip) {
+        if (resumeTip != null) {
+            delay(2600)
+            resumeTip = null
         }
     }
 
@@ -243,7 +270,22 @@ fun VideoPlayerScreen(
                 .pointerInput(Unit) {
                     detectTapGestures(
                         onTap = { controls = !controls },
-                        onDoubleTap = { togglePlay() },
+                        onDoubleTap = { at ->
+                            val third = size.width / 3f
+                            when {
+                                at.x < third -> {
+                                    player.seekTo((player.currentPosition - 10_000L).coerceAtLeast(0))
+                                    position = player.currentPosition
+                                }
+                                at.x > third * 2 -> {
+                                    val target = (player.currentPosition + 10_000L)
+                                        .let { if (duration > 0) it.coerceAtMost(duration) else it }
+                                    player.seekTo(target)
+                                    position = target
+                                }
+                                else -> togglePlay()
+                            }
+                        },
                     )
                 }
                 .pointerInput(Unit) {
@@ -310,6 +352,16 @@ fun VideoPlayerScreen(
                                 .padding(top = 120.dp)
                                 .glass(radius = 14.dp, fill = Color(0x66000000))
                                 .padding(horizontal = 16.dp, vertical = 8.dp),
+                        )
+                    }
+                    resumeTip?.let {
+                        Text(
+                            it,
+                            style = T.foot.copy(color = Color.White),
+                            modifier = Modifier
+                                .padding(top = 20.dp)
+                                .glass(radius = 12.dp, fill = Color(0x88000000))
+                                .padding(horizontal = 14.dp, vertical = 6.dp),
                         )
                     }
                     errorText?.let { msg ->
@@ -403,6 +455,10 @@ fun VideoPlayerScreen(
                             }
                         }
                         Spacer(Modifier.weight(1f))
+                        if (onDownload != null) {
+                            CircleIconButton(Icons.Outlined.Download, { onDownload() }, "下载这个视频")
+                            Spacer(Modifier.width(6.dp))
+                        }
                         CircleIconButton(Icons.Outlined.CropFree, { zoomFill = !zoomFill }, if (zoomFill) "适应画面" else "铺满画面")
                         Spacer(Modifier.width(6.dp))
                         CircleIconButton(Icons.Outlined.ScreenRotation, {

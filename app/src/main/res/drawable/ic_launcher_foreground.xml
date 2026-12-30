@@ -1,37 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 线性「地球 + 指针」图标，24dp 网格缩放到自适应图标安全区 -->
+<!-- 前景：一道蓝色轨道弧 + 白色 H，HiMi 的品牌记号，落在自适应图标安全区内 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <group
-        android:translateX="30"
-        android:translateY="30"
-        android:scaleX="2"
-        android:scaleY="2">
-        <path
-            android:pathData="M12,3 m-9,0 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0"
-            android:strokeWidth="2"
-            android:strokeColor="#E8F1FF"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round" />
-        <path
-            android:pathData="M3,12 L21,12"
-            android:strokeWidth="2"
-            android:strokeColor="#E8F1FF"
-            android:strokeLineCap="round" />
-        <path
-            android:pathData="M12,3 A14,14 0 0 1 12,21 A14,14 0 0 1 12,3"
-            android:strokeWidth="2"
-            android:strokeColor="#E8F1FF"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round" />
-        <path
-            android:pathData="M15.5,8.5 L11,11 L8.5,15.5 L13,13 Z"
-            android:strokeWidth="2"
-            android:strokeColor="#0A84FF"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round" />
-    </group>
+    <!-- 轨道弧：从左上绕到右下，蓝色渐隐 -->
+    <path
+        android:pathData="M26,70 C32,40 60,27 84,36"
+        android:strokeWidth="7.5"
+        android:strokeColor="#4C9AFF"
+        android:strokeLineCap="round" />
+    <!-- H：左竖、右竖、横梁，圆头收边 -->
+    <path
+        android:pathData="M40,35 L40,73"
+        android:strokeWidth="8"
+        android:strokeColor="#F1F6FF"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M68,35 L68,73"
+        android:strokeWidth="8"
+        android:strokeColor="#F1F6FF"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M40,54 L68,54"
+        android:strokeWidth="8"
+        android:strokeColor="#F1F6FF"
+        android:strokeLineCap="round" />
 </vector>

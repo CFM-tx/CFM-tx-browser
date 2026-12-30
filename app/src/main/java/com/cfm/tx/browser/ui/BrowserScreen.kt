@@ -172,7 +172,17 @@ fun BrowserScreen() {
     // 长按网页：链接 / 图片
     DisposableEffect(Unit) {
         controller.onLongPress = { hit = it }
-        onDispose { controller.onLongPress = null }
+        controller.onOpenVideo = { u ->
+            val tab = controller.active()
+            val pick = u.takeIf { it.startsWith("http") } ?: tab?.media?.lastOrNull().orEmpty()
+            if (pick.isNotBlank() && playing == null && !webFull && !showMedia && !showSettings) {
+                playing = pick to (tab?.displayTitle.orEmpty())
+            }
+        }
+        onDispose {
+            controller.onLongPress = null
+            controller.onOpenVideo = null
+        }
     }
 
     // 查找词变了就重新搜（等一下再搜，免得每敲一个字跑一遍 DOM）
@@ -825,22 +835,7 @@ fun BrowserScreen() {
                         }
                     }
                 } else {
-                    val media = active?.media.orEmpty()
-                    Text(
-                        if (media.isEmpty()) "长按的位置没有可操作的内容，这一页也还没嗅到视频" else "这一页嗅到 ${media.size} 个视频源",
-                        style = T.sub.copy(color = C.text3),
-                        modifier = Modifier.padding(22.dp),
-                    )
-                    if (media.isNotEmpty()) {
-                        MenuRowPublic(Icons.Outlined.PlayCircle, "用内置播放器播放") {
-                            playing = media.last() to (active?.displayTitle.orEmpty())
-                            hit = null
-                        }
-                        MenuRowPublic(Icons.Outlined.ViewList, "选一个视频源") {
-                            hit = null
-                            showMedia = true
-                        }
-                    }
+                    hit = null
                 }
             }
         }
@@ -895,6 +890,10 @@ fun BrowserScreen() {
                 title = t,
                 pageUrl = active?.url.orEmpty(),
                 onBack = { playing = null },
+                onDownload = {
+                    val id = enqueueDownload(ctx, m, store.downloadDir.value)
+                    tip = if (id != null) "已加入下载：${store.downloadDir.value}" else "这个地址下载不了"
+                },
                 onFallback = {
                     playing = null
                     val w = controller.active()?.web

@@ -99,7 +99,15 @@ private suspend fun WebView.eval(script: String): String = suspendCancellableCor
 /** 页面上有没有能接管的 video（blob/MSE 也算，只要元素在） */
 suspend fun WebView.hasInlineVideo(): Boolean = eval(FIND_VIDEO).let { it == "ok" }
 
-suspend fun WebView.promoteVideo(): Boolean = eval(PROMOTE).let { it == "ok" }
+/** 放行网页内的 video 播放，避免刚接管又被自动换成内置播放器 */
+suspend fun WebView.allowInlineVideo() {
+    eval("(function(){ try { window.__himiAllowInline = 1; return 'ok'; } catch(e) { return 'err'; } })()")
+}
+
+suspend fun WebView.promoteVideo(): Boolean {
+    allowInlineVideo()
+    return eval(PROMOTE).let { it == "ok" }
+}
 
 suspend fun WebView.restoreVideo() {
     eval(RESTORE)
