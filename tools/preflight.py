@@ -335,11 +335,11 @@ def main():
                 if k in txt:
                     banned[k].append(fp)
     for k, hits_ in banned.items():
-        must(not hits_, "4 全工程搜不到 %s" % k, hits_[:4])
+        must(not hits_, "4 全工程搜不到 %s" % k, [(0, h) for h in hits_[:4]])
 
     feed = json.load(open("release/latest.json", encoding="utf-8"))
-    must(feed.get("apkUrl", "").startswith("https://raw.githubusercontent.com/CFM-tx/CFM-tx-browser/"),
-         "4b latest.json 的 apkUrl 是 Git 域名", [feed.get("apkUrl", "")])
+    ok_url = feed.get("apkUrl", "").startswith("https://raw.githubusercontent.com/CFM-tx/CFM-tx-browser/")
+    must(ok_url, "4b latest.json 的 apkUrl 是 Git 域名", [] if ok_url else [(0, feed.get("apkUrl", ""))])
     must("LAN_FEED" not in up and "192.168" not in up, "4c 更新端没有局域网源与内网地址", [])
 
     must(("KEEP_DAYS = 3" in lg) and ("fun prune(" in lg) and ("\"logs\"" in lg or '"logs"' in lg),

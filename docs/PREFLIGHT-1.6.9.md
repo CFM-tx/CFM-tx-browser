@@ -133,11 +133,11 @@ Signer #1 certificate SHA-256 digest: bcc8bb1bde4e48f2f5d65241b54a59a09349246097
 | 通道 | 地址 | 状态 |
 | --- | --- | --- |
 | Git（raw） | `https://raw.githubusercontent.com/CFM-tx/CFM-tx-browser/main/release/latest.json` | 已推，`200` 实测可取 |
-| 局域网 8099 | `http://192.168.1.213:8099/browser/latest.json` | 待 NAS 落盘（云主机侧 8099 返回 503 / 无路由，本环境无 NAS Windows 主机） |
+| 局域网 8099 | 局域网地址（已于 1.7.0 随通道一并移除） | 待 NAS 落盘（云主机侧 8099 返回 503 / 无路由，本环境无 NAS Windows 主机） |
 
 局域网清单与 Git 清单同版本同 sha，只有 `apkUrl` 换成本机端口；已生成字节一致的
-`latest-lan-browser-1.6.9.json`（除 `apkUrl` 一行），在 NAS 上把它和 APK 一起放进 `C:\himi-update\www\browser\`
-即可，或直接跑 `tools/publish-lan.ps1 -Version 1.6.9`（会校验 sha 后重写 apkUrl）。
+局域网清单（已废弃）（除 `apkUrl` 一行），在 NAS 上把它和 APK 一起放进 `C:\himi-update\www\browser\`
+即可，或直接跑 （该脚本已于 1.7.0 删除）（会校验 sha 后重写 apkUrl）。
 
 ## 4. 装后四项验收
 

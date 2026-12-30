@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 出一版：编译 → 核对 → 生成 release/latest.json → 提交并推到 Git（通道一）
+# 出一版：门禁 → 编译 → 核对 → 生成 release/latest.json → 提交并推到 Git（唯一通道）
 # 用法：tools/release.sh 1.6.0 8 "一句话说明"
 set -euo pipefail
 
@@ -78,5 +78,4 @@ git push origin "$BRANCH"
 git push -f origin "v${VER}"
 
 echo
-echo "通道一（Git）已就绪：${RAW}/latest.json"
-echo "通道二（局域网端口）在 NAS 上跑： tools/publish-lan.ps1 -Version ${VER}"
+echo "已发布（Git）：${RAW}/latest.json"
