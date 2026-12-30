@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import com.cfm.tx.browser.logW
 
@@ -26,6 +27,7 @@ class AiTaskRunner(private val ctx: Context) {
     /** 在跑/刚跑完的任务名，例如「总结本页」 */
     val label = MutableStateFlow("")
     val result = MutableStateFlow("")
+    val streaming = MutableStateFlow(false)
     val error = MutableStateFlow<String?>(null)
     /** 开始时间（毫秒），用于页面里显示已经等了多久 */
     val startedAt = MutableStateFlow(0L)
@@ -42,13 +44,19 @@ class AiTaskRunner(private val ctx: Context) {
         this.label.value = label
         result.value = ""
         error.value = null
+        streaming.value = false
         finishedAt.value = 0L
         startedAt.value = System.currentTimeMillis()
         running.value = true
         job = scope.launch {
             try {
-                val text = ctx.browserApp.aiClient.ask(system, user)
-                result.value = text
+                val builder = StringBuilder()
+                ctx.browserApp.aiClient.stream(system, user).collect { chunk ->
+                    builder.append(chunk)
+                    result.value = builder.toString()
+                    streaming.value = true
+                }
+                if (builder.isBlank()) error.value = "模型返回为空，检查一下模型名是否正确"
             } catch (e: CancellationException) {
                 throw e
             } catch (e: AiError) {
@@ -58,6 +66,7 @@ class AiTaskRunner(private val ctx: Context) {
                 error.value = e.message ?: "调用失败"
             } finally {
                 running.value = false
+                streaming.value = false
                 finishedAt.value = System.currentTimeMillis()
                 Haptics.play(ctx, Haptics.Tap.Confirm)
             }
@@ -74,6 +83,7 @@ class AiTaskRunner(private val ctx: Context) {
         job?.cancel()
         job = null
         running.value = false
+        streaming.value = false
         finishedAt.value = System.currentTimeMillis()
         if (result.value.isBlank() && error.value == null) error.value = "已停止"
     }

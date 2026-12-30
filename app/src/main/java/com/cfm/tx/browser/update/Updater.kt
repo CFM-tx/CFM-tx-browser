@@ -11,6 +11,7 @@ import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.RandomAccessFile
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import com.cfm.tx.browser.logW
@@ -113,36 +114,78 @@ object Updater {
         val target = File(dir, "HIMI-Browser-${info.versionName}.apk")
         if (target.exists() && target.length() == info.size && sha256(target) == info.sha256) return@withContext target
 
-        val req = Request.Builder().url(info.apkUrl).build()
-        base.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) error("下载失败：HTTP ${resp.code}")
-            val total = resp.body?.contentLength()?.takeIf { it > 0 } ?: info.size
-            resp.body?.byteStream()?.use { input ->
-                target.outputStream().use { out ->
-                    val buf = ByteArray(64 * 1024)
-                    var done = 0L
-                    var last = 0L
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n <= 0) break
-                        out.write(buf, 0, n)
-                        done += n
-                        if (done - last > 256 * 1024) {
-                            last = done
-                            onProgress(done, total)
+        val existing = if (target.exists()) target.length() else 0L
+        var resume = existing > 0 && info.size > 0 && existing < info.size
+        val reqBuilder = Request.Builder().url(info.apkUrl)
+        if (resume) reqBuilder.header("Range", "bytes=$existing-")
+        var lastError: Exception? = null
+        for (attempt in 1..3) {
+            try {
+                reqBuilder.build().let { req ->
+                    base.newCall(req).execute().use { resp ->
+                        if (!resp.isSuccessful) error("下载失败：HTTP ${resp.code}")
+                        val body = resp.body ?: error("下载失败：空响应")
+                        val supportsRange = resp.code == 206 &&
+                            resp.header("Content-Range")?.contains("bytes ") == true
+                        if (resume && !supportsRange) {
+                            target.delete()
+                            resume = false
+                        }
+                        val contentLength = body.contentLength()
+                        val total = when {
+                            supportsRange -> parseContentRangeTotal(resp.header("Content-Range"))
+                                ?: (existing + (contentLength ?: 0L))
+                            contentLength != null && contentLength > 0 -> contentLength
+                            else -> info.size
+                        }
+                        val start = if (resume && supportsRange) existing else 0L
+                        if (!resume) target.delete()
+                        RandomAccessFile(target, "rw").use { raf ->
+                            raf.seek(start)
+                            body.byteStream().use { input ->
+                                val buf = ByteArray(64 * 1024)
+                                var done = start
+                                var last = done
+                                while (true) {
+                                    val n = input.read(buf)
+                                    if (n <= 0) break
+                                    raf.write(buf, 0, n)
+                                    done += n
+                                    if (done - last > 256 * 1024) {
+                                        last = done
+                                        onProgress(done, total)
+                                    }
+                                }
+                                raf.setLength(done)
+                                onProgress(done, total)
+                            }
                         }
                     }
-                    out.flush()
-                    onProgress(done, total)
                 }
+                lastError = null
+                break
+            } catch (e: Exception) {
+                lastError = e
+                logW("更新下载第 $attempt 次失败", e)
+                if (attempt == 3) throw e
+                // 连接中断后按当前文件长度续传；服务端不支持 Range 时下一轮自动重下。
+                resume = target.exists() && target.length() > 0
+                kotlinx.coroutines.delay(800L * attempt)
             }
         }
+        if (lastError != null) throw lastError
         val got = sha256(target)
         if (info.sha256.isNotBlank() && !got.equals(info.sha256, ignoreCase = true)) {
             target.delete()
             error("校验不通过，已丢弃这个包")
         }
         target
+    }
+
+
+    private fun parseContentRangeTotal(value: String?): Long? {
+        val text = value?.substringAfter('/')?.trim().orEmpty()
+        return text.toLongOrNull()?.takeIf { it > 0 }
     }
 
     fun install(ctx: Context, apk: File) {

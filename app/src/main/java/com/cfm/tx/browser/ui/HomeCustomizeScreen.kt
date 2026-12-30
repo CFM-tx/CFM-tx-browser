@@ -220,16 +220,16 @@ fun HomeCustomizeScreen(onBack: () -> Unit) {
                         Text("起始页显示", style = T.h3)
                     }
                     Spacer(Modifier.height(8.dp))
-                    ToggleRow("搜索框", "顶部搜索/输入网址那条", store.homeSearch.value) {
+                    ToggleRow("搜索框", null, store.homeSearch.value) {
                         store.setHomeSection("home_search", it)
                     }
-                    ToggleRow("常用网站", "图标磁贴，可长按删除", store.homeShortcuts.value) {
+                    ToggleRow("常用网站", null, store.homeShortcuts.value) {
                         store.setHomeSection("home_shortcuts", it)
                     }
-                    ToggleRow("最近访问的网站", "取最近 8 条历史", store.homeRecent.value) {
+                    ToggleRow("最近访问的网站", null, store.homeRecent.value) {
                         store.setHomeSection("home_recent", it)
                     }
-                    ToggleRow("书签", "取前 6 条书签", store.homeBookmarks.value) {
+                    ToggleRow("书签", null, store.homeBookmarks.value) {
                         store.setHomeSection("home_bookmarks", it)
                     }
                 }
@@ -255,10 +255,20 @@ fun HomeCustomizeScreen(onBack: () -> Unit) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         GhostButton("添加", icon = Icons.Outlined.Add) {
                             val u = urlInput.trim()
-                            if (u.isNotBlank()) {
-                                store.addShortcut(titleInput.trim(), com.cfm.tx.browser.web.normalizeInput(u, store.engine.value))
-                                urlInput = ""
-                                titleInput = ""
+                            when {
+                                u.isBlank() -> ctx.toastShort("先填网址")
+                                store.shortcuts.value.any {
+                                    it.url == com.cfm.tx.browser.web.normalizeInput(u, store.engine.value)
+                                } -> ctx.toastShort("这个网址已经在列表里")
+                                else -> {
+                                    val target = com.cfm.tx.browser.web.normalizeInput(u, store.engine.value)
+                                    store.addShortcut(titleInput.trim(), target)
+                                    urlInput = ""
+                                    titleInput = ""
+                                    // 磁贴组关着的话，加完直接打开，不然起始页看不到变化
+                                    if (!store.homeShortcuts.value) store.setHomeSection("home_shortcuts", true)
+                                    ctx.toastShort("已添加 ${target.substringAfter("://")}")
+                                }
                             }
                         }
                         GhostButton("恢复默认", icon = Icons.Outlined.Home) { store.resetShortcuts() }

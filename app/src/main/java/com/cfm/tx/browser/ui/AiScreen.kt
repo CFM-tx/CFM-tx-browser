@@ -97,6 +97,7 @@ fun AiScreen(
     val error by task.error.collectAsState()
     val taskLabel by task.label.collectAsState()
     val startedAt by task.startedAt.collectAsState()
+    val aiStreaming by task.streaming.collectAsState()
 
     // 运行中每秒刷新一次「已等待 N 秒」
     LaunchedEffect(loading) {
@@ -247,6 +248,10 @@ fun AiScreen(
                             "可以先退出去干别的，它会在后台跑完，回来就能看到结果。",
                             style = T.foot.copy(lineHeight = 16.sp, color = C.text3),
                         )
+                        if (aiStreaming && result.isNotBlank()) {
+                            Spacer(Modifier.height(10.dp))
+                            Markdown(result)
+                        }
                         Spacer(Modifier.height(10.dp))
                         GhostButton("停止这次") { task.cancel() }
                     }

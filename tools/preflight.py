@@ -331,6 +331,9 @@ def main():
                 txt = open(fp, encoding="utf-8", errors="ignore").read()
             except Exception:
                 continue
+            # 门禁脚本自己在写禁用词，扫描跳过 tools/ 与文档留档
+            if "/tools/" in fp.replace("\\", "/") or fp.endswith(".md"):
+                continue
             for k in banned:
                 if k in txt:
                     banned[k].append(fp)
@@ -346,6 +349,51 @@ def main():
          "5 日志保留 3 天并启动/跨天清理", [])
     must("putExtra" not in lg and "upload" not in lg.lower() and "socket" not in lg.lower(),
          "5b 日志没有任何上传调用", [])
+
+    # ---- 4 交互修复 ----
+    st = read("app/src/main/java/com/cfm/tx/browser/ui/SettingsScreen.kt")
+    must("if (!isDefault)" in st and "RoleManager" in st, "4 默认浏览器横幅按系统真实身份条件渲染", [])
+    must("store.devUnlocked.value" in st and "setDevUnlocked(true)" in st, "4b 开发者入口可在关于页连点 7 次打开、关掉后不再显示", [])
+
+    tb = read("app/src/main/java/com/cfm/tx/browser/web/Tabs.kt")
+    must("DARK_ON_JS" in tb and "himi-dark" in tb and "applyDarkMode" in tb, "4c 暗夜模式加 CSS 反色兜底，切完立刻可见", [])
+    must(tb.count("DARK_ON_JS") >= 3, "4d 每个页面加载后都重新注入反色（跟手翻页不丢）", [])
+
+    hc = read("app/src/main/java/com/cfm/tx/browser/ui/HomeCustomizeScreen.kt")
+    must('setHomeSection("home_shortcuts", true)' in hc, "4e 常用网站添加后自动打开磁贴组，起始页立刻能看到", [])
+    must("toastShort" in hc, "4f 常用网站添加有成功/重复/空值提示", [])
+
+    dv = read("app/src/main/java/com/cfm/tx/browser/ui/DevScreen.kt")
+    must("store.devUnlocked.value" in dv and "setDevUnlocked" in dv, "4g 开发者页有关闭入口", [])
+
+    bs = read("app/src/main/java/com/cfm/tx/browser/ui/BrowserScreen.kt")
+    must("暗夜模式已开" in bs, "4h 暗夜模式切换有可见反馈", [])
+
+    # ---- 6 点链接卡顿（1.7.1） ----
+    must("var pendingNav by mutableStateOf" in tb, "6a 空标签带 pendingNav 标记", [])
+    must("pendingNav = false" in tb.split("override fun onPageStarted")[1].split("override fun onPageFinished")[0],
+         "6b 页面一开始导航就清掉 pendingNav", [])
+    must("newTab(null, activate = true, pending = true)" in tb, "6c target=_blank 建标签时带 pending", [])
+    must("blank && active?.pendingNav != true" in bs, "6d pending 期间不把起始页闪出来", [])
+    must("private var spare: WebView?" in tb and "fun warmUp(" in tb and "takeWeb()" in tb,
+         "6e 备用 WebView 预热，点链接不现建", [])
+    must("controller.warmUp(" in bs, "6f 进入浏览页就开始预热", [])
+    must("target=_blank 建标签" in tb, "6g 新标签建起来要记耗时", [])
+    fin = tb.split("override fun onPageFinished")[1].split("override fun onReceivedError")[0]
+    must("postDelayed(" in fin and fin.index("postDelayed(") < fin.index("Thumbs.capture"),
+         "6h 缩略图与视频嗅探挪出加载完成回调", [])
+    must("if (tab.id == activeId) tab.thumb" in fin, "6i 只给当前标签拍缩略图", [])
+    must("导航\", \"${tab.url.take(90)} 用时" in tb, "6j 每次导航记一条耗时日志", [])
+    must("private val seenMedia" in tb and "seenMedia.add(it)" in tb, "6k 视频分片去重，不反复重组界面", [])
+    must("tab.url != tab.histUrl" in tb, "6l 同一地址不重复写历史", [])
+
+    so = tb.split("override fun shouldOverrideUrlLoading")[1].split("shouldInterceptRequest")[0]
+    must("request.isForMainFrame && !request.isRedirect" in so and "tab.tapPending = true" in so,
+         "6m 主框架点击立刻点亮加载反馈", [])
+    must("点下去到开始导航" in tb, "6n 记录点击到开始导航的延迟", [])
+    must("active?.tapPending == true" in bs, "6o 进度条认点击瞬间的 pending 状态", [])
+    must("val pageLoading" not in bs and "snapshotFlow { controller.active()?.loading" in bs,
+         "6p 顶层不再直接读 loading，翻页时不整屏重组", [])
 
     print()
     print("=" * 72)

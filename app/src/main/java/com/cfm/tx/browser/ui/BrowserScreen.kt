@@ -106,6 +106,7 @@ import com.cfm.tx.browser.web.normalizeInput
 import com.cfm.tx.browser.web.pageText
 import com.cfm.tx.browser.web.promoteVideo
 import com.cfm.tx.browser.web.restoreVideo
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** 侧滑过程中的预览状态 */
@@ -134,14 +135,17 @@ fun BrowserScreen() {
     var showMedia by remember { mutableStateOf(false) }
     var pull by remember { mutableFloatStateOf(0f) }
     var refreshing by remember { mutableStateOf(false) }
-    // 刷新一开始 loading 会变 true，等它落回 false 再把指示器收起来
-    val pageLoading = controller.active()?.loading == true
-    LaunchedEffect(refreshing, pageLoading) {
-        if (refreshing && !pageLoading) {
+    // 刷新一开始 loading 会变 true，等它落回 false 再把指示器收起来。
+    // 这里不直接读 loading：读在顶层会让整屏跟着每次导航重组一遍，翻页那一下更容易掉帧
+    LaunchedEffect(refreshing) {
+        if (!refreshing) return@LaunchedEffect
+        runCatching {
+            androidx.compose.runtime.snapshotFlow { controller.active()?.loading == true }
+                .first { !it }
             kotlinx.coroutines.delay(600)
-            refreshing = false
-            pull = 0f
         }
+        refreshing = false
+        pull = 0f
     }
     val aiTask = app.aiTask
     val aiRunning by aiTask.running.collectAsState()
@@ -202,6 +206,8 @@ fun BrowserScreen() {
     }
 
     LaunchedEffect(Unit) {
+        // 空闲时先建一个备用 WebView，点 target=_blank 链接那一瞬间不用现建
+        controller.warmUp(1200)
         runCatching {
             com.cfm.tx.browser.update.Updater.check(com.cfm.tx.browser.BuildConfig.VERSION_CODE)
         }.onSuccess { info -> if (info != null) update = info }
@@ -409,8 +415,11 @@ fun BrowserScreen() {
             }
 
             if (!webFull) Box(Modifier.fillMaxWidth().height(2.dp).background(C.glassSoft)) {
-                val p = active?.progress ?: 0
-                if (active?.loading == true) {
+                val loading = active?.loading == true
+                // 刚点下链接、网页还没回话的那一下也算「在加载」，进度条先亮起来
+                val busy = loading || active?.tapPending == true
+                val p = (active?.progress ?: 0).coerceAtLeast(if (busy) 6 else 0)
+                if (busy) {
                     Box(Modifier.fillMaxWidth(p / 100f).height(2.dp).background(C.accent))
                 }
             }
@@ -487,7 +496,8 @@ fun BrowserScreen() {
                     )
                 }
 
-                if (blank) {
+                // pendingNav：target=_blank 刚建的空标签正等页面接手，这期间不闪起始页
+                if (blank && active?.pendingNav != true) {
                     NewTabPage(
                         shortcuts = store.shortcuts.value,
                         bookmarks = store.bookmarks.value,
@@ -747,9 +757,11 @@ fun BrowserScreen() {
                         showMenu = false
                     },
                     onToggleDark = {
-                        store.setForceDark(!store.forceDark.value)
+                        val on = !store.forceDark.value
+                        store.setForceDark(on)
                         controller.applyDarkMode()
                         showMenu = false
+                        ctx.toastShort(if (on) "暗夜模式已开 · 网页反色" else "暗夜模式已关")
                     },
                     onLibrary = {
                         closePages()

@@ -22,3 +22,6 @@ release/
 !release/
 !release/*.json
 !release/*.apk
+
+# 本地隔离 Gradle 缓存
+/.gradle-home/

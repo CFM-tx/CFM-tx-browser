@@ -2,6 +2,8 @@ package com.cfm.tx.browser.api
 
 import com.cfm.tx.browser.data.AiSettings
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -22,18 +24,26 @@ class AiClient(private val settings: AiSettings) {
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(90, TimeUnit.SECONDS)
-        .callTimeout(120, TimeUnit.SECONDS)
+        .readTimeout(120, TimeUnit.SECONDS)
+        .callTimeout(180, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
         .build()
 
-    suspend fun ask(system: String, user: String): String = withContext(Dispatchers.IO) {
+    suspend fun ask(system: String, user: String): String {
+        val builder = StringBuilder()
+        stream(system, user).collect { builder.append(it) }
+        return builder.toString()
+    }
+
+    /** 流式输出：SSE 逐段返回；服务端不支持 stream 时自动回退一次性响应。 */
+    fun stream(system: String, user: String): Flow<String> = flow {
         if (!settings.configured) throw AiError("还没配置大模型。到设置里填 Base URL、模型名和密钥。")
 
         val payload = JSONObject()
             .put("model", settings.model.value)
             .put("temperature", 0.3)
-            .put("max_tokens", 1400)
-            .put("stream", false)
+            .put("max_tokens", 1800)
+            .put("stream", true)
             .put(
                 "messages",
                 JSONArray()
@@ -45,21 +55,42 @@ class AiClient(private val settings: AiSettings) {
             .url(endpoint())
             .header("Authorization", "Bearer ${settings.key}")
             .header("Content-Type", "application/json")
+            .header("Accept", "text/event-stream")
             .post(payload.toString().toRequestBody("application/json".toMediaType()))
             .build()
 
         try {
             client.newCall(request).execute().use { resp ->
-                val text = resp.body?.string().orEmpty()
-                if (!resp.isSuccessful) throw AiError(mapError(resp.code, text), resp.code)
-                val obj = JSONObject(text)
-                val content = obj.optJSONArray("choices")
-                    ?.optJSONObject(0)
-                    ?.optJSONObject("message")
-                    ?.optString("content")
-                    .orEmpty()
-                if (content.isBlank()) throw AiError("模型返回为空，检查一下模型名是否正确")
-                content.trim()
+                if (!resp.isSuccessful) {
+                    val text = resp.body?.string().orEmpty()
+                    throw AiError(mapError(resp.code, text), resp.code)
+                }
+                val body = resp.body ?: throw AiError("模型没有返回内容")
+                val contentType = resp.header("Content-Type").orEmpty()
+                if (contentType.contains("text/event-stream", ignoreCase = true)) {
+                    var buffer = StringBuilder()
+                    body.source().use { source ->
+                        while (!source.exhausted()) {
+                            val line = source.readUtf8Line() ?: break
+                            if (line.isBlank()) {
+                                val chunk = parseSse(buffer)
+                                buffer.setLength(0)
+                                if (chunk.isNotBlank()) emit(chunk)
+                                continue
+                            }
+                            if (line.startsWith("data:", ignoreCase = true)) {
+                                buffer.append(line.substringAfter(':').trim())
+                            }
+                        }
+                        val chunk = parseSse(buffer)
+                        if (chunk.isNotBlank()) emit(chunk)
+                    }
+                } else {
+                    val text = body.string()
+                    val content = parseMessage(text)
+                    if (content.isBlank()) throw AiError("模型返回为空，检查一下模型名是否正确")
+                    emit(content.trim())
+                }
             }
         } catch (e: AiError) {
             throw e
@@ -68,6 +99,26 @@ class AiClient(private val settings: AiSettings) {
             throw AiError("请求失败：${e.message ?: e.javaClass.simpleName}")
         }
     }
+
+    private fun parseSse(buffer: StringBuilder): String {
+        val data = buffer.toString().trim()
+        if (data.isBlank() || data == "[DONE]") return ""
+        return runCatching {
+            val obj = JSONObject(data)
+            obj.optJSONArray("choices")
+                ?.optJSONObject(0)
+                ?.optJSONObject("delta")
+                ?.optString("content")
+                .orEmpty()
+        }.getOrDefault("")
+    }
+
+    private fun parseMessage(text: String): String =
+        JSONObject(text).optJSONArray("choices")
+            ?.optJSONObject(0)
+            ?.optJSONObject("message")
+            ?.optString("content")
+            .orEmpty()
 
     private fun endpoint(): String {
         val base = settings.baseUrl.value.trimEnd('/')

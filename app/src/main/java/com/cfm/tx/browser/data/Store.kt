@@ -41,6 +41,14 @@ class Store(ctx: Context) {
     val history = mutableStateOf(read("history"))
     val shortcuts = mutableStateOf(loadShortcuts())
 
+    /** 开发者入口：解锁后持久保留，可在开发者页关掉 */
+    val devUnlocked = mutableStateOf(sp.getBoolean("dev_unlocked", false))
+
+    fun setDevUnlocked(on: Boolean) {
+        devUnlocked.value = on
+        sp.edit().putBoolean("dev_unlocked", on).apply()
+    }
+
     /** 0 跟随系统 / 1 浅色 / 2 深色 */
     val themeMode = mutableStateOf(sp.getInt("theme_mode", 0))
 

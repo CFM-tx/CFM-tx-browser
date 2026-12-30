@@ -1,6 +1,11 @@
 package com.cfm.tx.browser.ui
 
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.app.role.RoleManager
 import android.webkit.WebSettings
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -47,6 +52,7 @@ import androidx.compose.material.icons.outlined.Update
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -59,6 +65,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -138,6 +147,41 @@ fun SettingsScreen(
     }
 }
 
+// ---------------- 默认浏览器判定 ----------------
+
+/** 系统层面看 HiMi 是不是已经拿到默认浏览器身份：29+ 查 RoleManager 角色，低版本比 VIEW http 的解析结果；两路任一为真都算 */
+fun isDefaultBrowser(ctx: Context): Boolean {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val rm = runCatching { ctx.getSystemService(RoleManager::class.java) }.getOrNull()
+        if (rm != null && runCatching { rm.isRoleAvailable(RoleManager.ROLE_BROWSER) }.getOrDefault(false)) {
+            if (runCatching { rm.isRoleHeld(RoleManager.ROLE_BROWSER) }.getOrDefault(false)) return true
+        }
+    }
+    val probe = Intent(Intent.ACTION_VIEW, Uri.parse("http://example.com"))
+        .addCategory(Intent.CATEGORY_BROWSABLE)
+    val res = runCatching {
+        ctx.packageManager.resolveActivity(probe, PackageManager.MATCH_DEFAULT_ONLY)
+    }.getOrNull() ?: return false
+    val pkg = res.activityInfo?.packageName ?: return false
+    return pkg == ctx.packageName
+}
+
+/** 跟随 ON_RESUME 复核：用户去系统设置把默认浏览器改回来/改走，回到这一页立刻反映 */
+@Composable
+private fun rememberIsDefaultBrowser(): Boolean {
+    val ctx = LocalContext.current
+    var def by remember { mutableStateOf(isDefaultBrowser(ctx)) }
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val obs = LifecycleEventObserver { _, e ->
+            if (e == Lifecycle.Event.ON_RESUME) def = isDefaultBrowser(ctx)
+        }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs) }
+    }
+    return def
+}
+
 // ---------------- 主页 ----------------
 
 @Composable
@@ -151,24 +195,26 @@ private fun SettingsHub(
 ) {
     val ctx = LocalContext.current
     val store = ctx.browserApp.store
-    var devTaps by remember { mutableIntStateOf(0) }
-    var lastTap by remember { mutableLongStateOf(0L) }
-    var devTip by remember { mutableStateOf<String?>(null) }
+
+    // 已经是默认浏览器就不再提示（从系统设置页返回时会重新核对一次）
+    val isDefault = rememberIsDefaultBrowser()
 
     QPage(title = "设置", onBack = onBack) {
-        QBanner(
-            icon = Icons.Outlined.OpenInBrowser,
-            title = "把 HiMi 设为默认浏览器",
-            subtitle = "设置后，点链接自动用 HiMi 打开",
-            action = "去设置",
-            onAction = {
-                val app = ctx.browserApp
-                val intent = Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                runCatching { app.startActivity(intent) }
-                    .onFailure { ctx.toastText("这台设备没有默认应用设置页") }
-            },
-        )
+        if (!isDefault) {
+            QBanner(
+                icon = Icons.Outlined.OpenInBrowser,
+                title = "把 HiMi 设为默认浏览器",
+                subtitle = "点链接直接用 HiMi 打开",
+                action = "去设置",
+                onAction = {
+                    val app = ctx.browserApp
+                    val intent = Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    runCatching { app.startActivity(intent) }
+                        .onFailure { ctx.toastText("这台设备没有默认应用设置页") }
+                },
+            )
+        }
 
         QGroup {
             QRow(Icons.Outlined.Search, "搜索与浏览", value = store.engine.value.label) { onPage(1) }
@@ -185,44 +231,22 @@ private fun SettingsHub(
         QGroup {
             QRow(Icons.Outlined.Lock, "隐私与安全") { onPage(5) }
             QDivider()
-            QRow(Icons.Outlined.Home, "新标签页", "壁纸 · 常用网站 · 显示内容") { onOpenHome() }
+            QRow(Icons.Outlined.Home, "新标签页") { onOpenHome() }
         }
 
         QGroup {
             QRow(
                 Icons.Outlined.Info,
                 "关于 HiMi",
-                subtitle = devTip,
                 value = "v${BuildConfig.VERSION_NAME}",
-            ) {
-                val now = System.currentTimeMillis()
-                devTaps = if (now - lastTap > 1500L) 1 else devTaps + 1
-                lastTap = now
-                when {
-                    devTaps >= 7 -> {
-                        devTaps = 0
-                        devTip = null
-                        onOpenDev()
-                    }
-                    devTaps in 4..6 -> {
-                        devTip = "再点 ${7 - devTaps} 次进入开发者选项"
-                        onPage(7)
-                    }
-                    else -> onPage(7)
-                }
-            }
+            ) { onPage(7) }
         }
 
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(26.dp))
         Text(
-            "HiMi 浏览器 ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+            "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · 系统 WebView",
             style = T.foot.copy(color = C.text3),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-        )
-        Text(
-            "基于系统 WebView 内核",
-            style = T.foot.copy(color = C.text3),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
         )
         Spacer(Modifier.height(24.dp))
     }
@@ -248,14 +272,15 @@ private fun SearchPage(onBack: () -> Unit) {
         }
         QSection("页面")
         QGroup {
-            QSwitchRow("桌面版网站", "按电脑版排版加载页面", checked = store.desktopUa.value) {
+            QSwitchRow("桌面版网站", null, checked = store.desktopUa.value) {
                 store.setDesktopUa(it)
                 ctx.browserApp.tabs.applyUserAgent()
             }
             QDivider()
-            QSwitchRow("网页强制深色", "亮色网页按算法反色，跟界面明暗无关", checked = store.forceDark.value) {
+            QSwitchRow("网页强制深色", "亮色网页反色显示，与界面明暗无关", checked = store.forceDark.value) {
                 store.setForceDark(it)
                 ctx.browserApp.tabs.applyDarkMode()
+                ctx.toastText(if (it) "网页反色已开" else "网页反色已关")
             }
             QDivider()
             QRow(
@@ -311,7 +336,7 @@ private fun DownloadPage(onBack: () -> Unit, onOpenDownloads: () -> Unit) {
             QRow(
                 icon = null,
                 title = "下载目录",
-                subtitle = "文件存到手机存储的这个目录下",
+                subtitle = null,
                 value = store.downloadDir.value,
             ) {
                 val next = dirs[(dirs.indexOf(store.downloadDir.value).takeIf { it >= 0 }?.plus(1) ?: 0) % dirs.size]
@@ -322,7 +347,7 @@ private fun DownloadPage(onBack: () -> Unit, onOpenDownloads: () -> Unit) {
         }
         QSection("说明")
         Text(
-            "网页里的视频直链可以直接「下载这个视频」，m3u8 分片会按原始分片保存，不做转码。",
+            "视频直链可一键下载，m3u8 按原始分片保存、不转码。",
             style = T.foot.copy(color = C.text3, lineHeight = 17.sp),
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
         )
@@ -339,17 +364,17 @@ private fun VideoPage(onBack: () -> Unit) {
         QGroup {
             QSwitchRow(
                 "优先用内置播放器",
-                "网页里的视频一开播就换成内置播放器（Media3 内核）",
+                "一开播就切到内置播放器",
                 checked = store.preferBuiltin.value,
             ) { store.setPreferBuiltin(it) }
             QDivider()
-            QSwitchRow("播放时保持常亮", "播放中不让屏幕自己熄灭", checked = store.keepAwake.value) {
+            QSwitchRow("播放时保持常亮", null, checked = store.keepAwake.value) {
                 store.setKeepAwake(it)
             }
         }
         QSection("手势")
         Text(
-            "双击屏幕左右三分之一快退/快进 10 秒，中间双击暂停；横向拖动进度条，纵向不用。",
+            "左右双击快退/快进 10 秒，中间双击暂停。",
             style = T.foot.copy(color = C.text3, lineHeight = 17.sp),
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
         )
@@ -366,7 +391,7 @@ private fun PrivacyPage(onBack: () -> Unit, onOpenData: () -> Unit) {
         }
         QSection("权限")
         Text(
-            "本应用只申请联网、网络状态、震动、安装更新包这四项权限，不读取通讯录、位置与相册。",
+            "只申请联网、网络状态、震动、安装更新包四项权限。",
             style = T.foot.copy(color = C.text3, lineHeight = 17.sp),
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
         )
@@ -510,20 +535,33 @@ private fun AboutPage(onBack: () -> Unit, onCheckUpdate: () -> Unit, onOpenDev: 
     val store = ctx.browserApp.store
 
     QPage(title = "关于", onBack = onBack) {
-        Column(Modifier.padding(horizontal = 22.dp, vertical = 18.dp)) {
+        var taps by remember { mutableIntStateOf(0) }
+        var lastTap by remember { mutableLongStateOf(0L) }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 22.dp, vertical = 18.dp),
+        ) {
             Text(
                 "HiMi",
                 style = T.title.copy(fontSize = 42.sp, fontWeight = FontWeight.Bold, color = C.text),
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                if (store.devUnlocked.value) "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · 开发者入口已开"
+                else if (taps in 4..6) "再点 ${7 - taps} 次"
+                else "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
                 style = T.sub.copy(fontSize = 13.5.sp, color = C.text2),
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                "基于系统 WebView 内核的轻量浏览器",
-                style = T.foot.copy(fontSize = 12.sp, color = C.text3),
+                modifier = Modifier.press {
+                    val now = System.currentTimeMillis()
+                    taps = if (now - lastTap > 1500L) 1 else taps + 1
+                    lastTap = now
+                    if (taps >= 7) {
+                        taps = 0
+                        store.setDevUnlocked(true)
+                        ctx.toastText("开发者选项已打开")
+                    }
+                },
             )
         }
 
@@ -539,27 +577,16 @@ private fun AboutPage(onBack: () -> Unit, onCheckUpdate: () -> Unit, onOpenDev: 
 
         QSection("内核")
         QGroup {
-            QRow(null, "内核版本", value = WebSettings.getDefaultUserAgent(ctx).substringAfter("AppleWebKit/").take(24), arrow = false, static = true)
-            QDivider()
-            QRow(null, "渲染引擎", value = "System WebView", arrow = false, static = true)
+            QRow(null, "内核版本", value = "System WebView " + WebSettings.getDefaultUserAgent(ctx).substringAfter("Chrome/").substringBefore(' '), arrow = false, static = true)
         }
 
-        QSection("开发者")
-        QGroup {
-            QRow(null, "开发者选项", "在设置里连点「关于 HiMi」7 次可进") { onOpenDev() }
+        if (store.devUnlocked.value) {
+            QSection("开发者")
+            QGroup {
+                QRow(null, "开发者选项") { onOpenDev() }
+            }
         }
 
-        Spacer(Modifier.height(26.dp))
-        Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-            Text("用户协议", style = T.foot.copy(color = C.text3))
-            Text("隐私政策", style = T.foot.copy(color = C.text3))
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            "本机自用版本 · 未上架应用商店",
-            style = T.foot.copy(fontSize = 11.sp, color = C.text3.copy(alpha = 0.8f)),
-            modifier = Modifier.padding(horizontal = 22.dp),
-        )
         Spacer(Modifier.height(120.dp))
     }
 }

@@ -1,32 +1,42 @@
 {
-  "versionName": "1.7.0",
-  "versionCode": 18,
-  "apkUrl": "https://raw.githubusercontent.com/CFM-tx/CFM-tx-browser/main/release/HIMI-Browser-1.7.0.apk",
+  "versionName": "1.7.1",
+  "versionCode": 19,
+  "apkUrl": "https://raw.githubusercontent.com/CFM-tx/CFM-tx-browser/main/release/HIMI-Browser-1.7.1.apk",
   "size": 14269631,
-  "sha256": "49452c8cac219be42a0b63d5f8baf86a1cdc82daac3a965bb50026cde4a35107",
-  "notes": "发包只走 Git、日志落本地每三天清一次、隐藏接口地址，检查更新直接给结论",
+  "sha256": "25f1e4519fe38557ab7ed9bfc92f67c12e9804da8dfb788eca70ea7dab0c2ea3",
+  "notes": "AI 流式输出、更新包断点续传；标签预热、点击反馈、深色反色与设置页排版优化",
   "changelog": [
     {
-      "title": "发包与更新",
+      "title": "AI 体验",
       "items": [
-        "更新源只剩 Git：Git 加速 → 镜像 → 直连三条线比版本，谁新用谁（本地源接口已移除，不再依赖局域网端口）",
-        "设置-关于里只留一个「版本检查更新」，点一下直接告诉你有没有新包、当前是什么版本，不再露出任何接口地址",
-        "开发者页的接口地址卡片已换成「本地日志」"
+        "AI 回答改为 SSE 流式输出，生成过程中可直接看到内容，不再长时间空白等待",
+        "保留后台任务、停止、重试、复制和分享能力；兼容不支持流式的 OpenAI 兼容接口"
       ]
     },
     {
-      "title": "本地日志",
+      "title": "更新下载",
       "items": [
-        "日志只写在手机里（files/logs/himi-日期.log），不上传任何地方，崩溃栈也写进去",
-        "每 3 天自动清空一次，单文件超 2MB 自动归档成 -old.log",
-        "开发者页可看体积与最近 24 行，一键复制最近 200 行或清空"
+        "APK 下载支持 Range 断点续传、失败重试和完整 SHA-256 校验",
+        "已下载且校验通过的安装包不会重复下载，中断后可从当前文件长度继续"
+      ]
+    },
+    {
+      "title": "浏览与界面",
+      "items": [
+        "标签预热、点击加载反馈、深色页面反色和设置页排版继续优化",
+        "清理旧局域网发包脚本，更新清单只保留 Git 通道"
       ]
     }
   ],
   "history": [
     {
-      "version": "1.6.9",
-      "code": 17,
+      "versionName": "1.7.0",
+      "versionCode": 18,
+      "notes": "发包只走 Git、日志落本地每三天清一次、隐藏接口地址，检查更新直接给结论"
+    },
+    {
+      "versionName": "1.6.9",
+      "versionCode": 17,
       "notes": "菜单 6 行、门禁脚本、镜像通道"
     },
     {

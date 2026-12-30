@@ -51,7 +51,7 @@ fun DevScreen(onBack: () -> Unit) {
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        TopBar(title = "开发者选项", subtitle = "在「关于」上连点 7 次进入", onBack = onBack)
+        TopBar(title = "开发者选项", onBack = onBack)
 
         Column(
             Modifier
@@ -60,6 +60,24 @@ fun DevScreen(onBack: () -> Unit) {
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 6.dp),
         ) {
+            // 开发者入口开关：关掉后「关于」页不再显示入口，长按 7 次可以重新开
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .glass(radius = 20.dp, fill = C.glass)
+                    .padding(16.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Build, null, tint = C.text2, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("开发者选项", style = T.h3)
+                }
+                ToggleRow("在「关于」页显示入口", null, store.devUnlocked.value) { on ->
+                    store.setDevUnlocked(on)
+                    Haptics.play(ctx, Haptics.Tap.Toggle)
+                }
+            }
+
             // 触感反馈
             Column(
                 Modifier
@@ -75,7 +93,7 @@ fun DevScreen(onBack: () -> Unit) {
                 Spacer(Modifier.height(8.dp))
                 ToggleRow(
                     "点击震动",
-                    "按下按钮、行、磁贴时的短震动，全 App 统一",
+                    null,
                     store.hapticLevel.value > 0,
                 ) { on ->
                     store.setHapticLevel(if (on) 2 else 0)
@@ -102,7 +120,7 @@ fun DevScreen(onBack: () -> Unit) {
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "分档：轻按 9ms、切换 12ms、确认 16ms、长按 22ms、错误 30ms；强度档只做整体缩放。",
+                    "轻按 9ms · 切换 12ms · 确认 16ms · 长按 22ms，强度只做整体缩放。",
                     style = T.foot.copy(lineHeight = 17.sp),
                 )
             }
@@ -132,7 +150,7 @@ fun DevScreen(onBack: () -> Unit) {
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "内核由系统的 Android System WebView 提供，版本跟着系统和商店走，App 内改不了。",
+                    "内核由系统 WebView 提供，版本随系统更新，App 内改不了。",
                     style = T.foot.copy(lineHeight = 17.sp),
                 )
             }
@@ -151,7 +169,7 @@ fun DevScreen(onBack: () -> Unit) {
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "只写在手机本地（files/logs，每 3 天自动清空一次），不上传任何地方。",
+                    "只存手机本地，每 3 天自动清空。",
                     style = T.foot.copy(lineHeight = 17.sp, color = C.text3),
                 )
                 Spacer(Modifier.height(10.dp))

@@ -391,3 +391,8 @@ private fun SmallSwitch(checked: Boolean) {
         )
     }
 }
+
+/** 一句短提示：只在需要告诉用户「生效了没有」的地方用 */
+fun android.content.Context.toastShort(msg: String) {
+    android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_SHORT).show()
+}

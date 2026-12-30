@@ -3,6 +3,9 @@ package com.cfm.tx.browser.web
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.webkit.CookieManager
 import android.webkit.DownloadListener
 import android.webkit.URLUtil
@@ -25,6 +28,7 @@ import com.cfm.tx.browser.data.SearchEngine
 import com.cfm.tx.browser.data.Store
 import com.cfm.tx.browser.ui.theme.C
 import java.net.URLEncoder
+import com.cfm.tx.browser.AppLog
 import com.cfm.tx.browser.logW
 
 private const val DESKTOP_UA =
@@ -50,12 +54,44 @@ class Tab(val id: Long, val web: WebView, val incognito: Boolean = false) {
     /** 页面里嗅到的视频直链（mp4/m3u8/webm/mkv），给内置播放器用 */
     var media by mutableStateOf<List<String>>(emptyList())
 
+    /** 目标页还没开始导航（target=_blank 刚建的空标签）：此时别把起始页闪出来 */
+    var pendingNav by mutableStateOf(false)
+
+    /** 本页已经收进历史的地址，同一个地址不重复写盘 */
+    internal var histUrl: String = ""
+
+    /** 本次导航开始的时间点，用在日志里报耗时 */
+    internal var navStart: Long = 0L
+
+    /** 点位点了链接、还没拿到网页的「开始导航」回调：先让进度条亮起来，别让人以为没反应 */
+    var tapPending by mutableStateOf(false)
+
+    /** 点击那一刻的时间戳，用来算「点下去到开始导航」的延迟 */
+    internal var tapAt: Long = 0L
+
+    /** 本页已经出现过的视频直链：分片流每秒都可能来一个，只认没见过的，避免界面一直重组 */
+    private val seenMedia = HashSet<String>()
+
     fun addMedia(urls: List<String>) {
         if (urls.isEmpty()) return
         val merged = LinkedHashSet(media)
-        urls.forEach { if (it.startsWith("http")) merged.add(it) }
-        val next = merged.toList().takeLast(8)
+        var changed = false
+        urls.forEach {
+            if (it.startsWith("http") && seenMedia.add(it)) {
+                merged.add(it)
+                changed = true
+            }
+        }
+        if (!changed) return
+        val list = merged.toList()
+        val next = if (list.size > 8) list.takeLast(8) else list
         if (next != media) media = next
+    }
+
+    /** 换页就清一次，新页面重新嗅探 */
+    internal fun resetMedia() {
+        seenMedia.clear()
+        if (media.isNotEmpty()) media = emptyList()
     }
 
     /** 侧滑预览用的缩略图，页面加载完时拍一张 */
@@ -69,6 +105,10 @@ class Tab(val id: Long, val web: WebView, val incognito: Boolean = false) {
             ?: url.substringAfter("://").substringBefore('/').takeIf { it.isNotBlank() && it != HOME_URL }
             ?: "新建标签页"
 }
+
+/** 反色兜底：整页反色 + 媒体再反回来，保证开关一定能看见效果 */
+private const val DARK_ON_JS = """(function(){var id='himi-dark';var s=document.getElementById(id);if(!s){s=document.createElement('style');s.id=id;(document.head||document.documentElement).appendChild(s);}s.textContent='html{background:#08080A!important;filter:invert(1) hue-rotate(180deg)}img,video,picture,canvas,svg,iframe{filter:invert(1) hue-rotate(180deg)}';})()"""
+private const val DARK_OFF_JS = """(function(){var s=document.getElementById('himi-dark');if(s)s.remove();})()"""
 
 /**
  * 标签管理：每个标签一个真实 WebView（保留滚动位置、登录态、表单内容），
@@ -89,11 +129,42 @@ class TabsController(
     var onOpenVideo: ((String) -> Unit)? = null
     private var seq = 1L
 
+    private val main = Handler(Looper.getMainLooper())
+
+    /** 备用的空 WebView：点 target=_blank 时直接拿来用，不在点击那一瞬间现建 */
+    private var spare: WebView? = null
+    private var warming = false
+
     fun active(): Tab? = tabs.firstOrNull { it.id == activeId } ?: tabs.firstOrNull()
 
-    fun newTab(url: String? = null, activate: Boolean = true, incognito: Boolean = false): Tab {
-        val web = createWebView()
+    /** 预热一个 WebView。空闲时补，正在加载页面时不抢主线程 */
+    fun warmUp(delayMs: Long = 1200) {
+        if (warming || spare != null) return
+        warming = true
+        main.postDelayed({
+            warming = false
+            if (spare == null && tabs.none { it.loading }) {
+                spare = runCatching { createWebView() }.onFailure { logW("预热 WebView", it) }.getOrNull()
+            }
+        }, delayMs)
+    }
+
+    private fun takeWeb(): WebView {
+        val w = spare
+        spare = null
+        warmUp(1500)
+        return w ?: createWebView()
+    }
+
+    fun newTab(
+        url: String? = null,
+        activate: Boolean = true,
+        incognito: Boolean = false,
+        pending: Boolean = false,
+    ): Tab {
+        val web = takeWeb()
         val tab = Tab(++seq, web, incognito)
+        tab.pendingNav = pending
         attachClients(tab)
         tabs.add(tab)
         if (activate) activeId = tab.id
@@ -122,11 +193,13 @@ class TabsController(
     /** 回新标签页：清掉地址、标题和错误态，起始页那块才露得出来 */
     fun goHome() {
         val tab = active() ?: newTab(null, activate = true)
-        tab.media = emptyList()
+        tab.resetMedia()
+        tab.pendingNav = false
         tab.error = null
         tab.errorCode = 0
         tab.title = ""
         tab.url = ""
+        tab.histUrl = ""
         tab.web.loadUrl(HOME_URL)
     }
 
@@ -188,7 +261,9 @@ class TabsController(
         val on = store.forceDark.value
         tabs.forEach { tab ->
             setDarkMode(tab.web, on)
-            tab.web.reload()
+            // 原生算法深色对声明了 color-scheme 的站点不一定生效，补一道 CSS 反色，切完立刻可见
+            tab.web.evaluateJavascript(if (on) DARK_ON_JS else DARK_OFF_JS, null)
+            tab.web.setBackgroundColor(pageBackdrop())
         }
     }
 
@@ -291,6 +366,16 @@ class TabsController(
                 if (scheme == "http" || scheme == "https" || scheme == "about" || scheme == "file" ||
                     scheme == "content" || scheme == "data" || scheme == "blob"
                 ) {
+                    // 主框架的点击：网页那边到「开始导航」中间可能要等上百毫秒，
+                    // 这里先把进度条点亮，同时记下点击时刻，日志里能算出这段延迟
+                    if (request.isForMainFrame && !request.isRedirect) {
+                        tab.tapAt = SystemClock.uptimeMillis()
+                        tab.tapPending = true
+                        main.postDelayed({
+                            // 没接上导航（比如点击被站点自己拦掉）就把提示收回去
+                            if (tab.tapPending && !tab.loading) tab.tapPending = false
+                        }, 1200)
+                    }
                     return false
                 }
                 // intent://、mailto:、tel:、tg:// 之类交给系统处理
@@ -315,7 +400,14 @@ class TabsController(
             }
 
             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
-                tab.media = emptyList()
+                tab.pendingNav = false
+                tab.tapPending = false
+                if (tab.tapAt > 0L) {
+                    AppLog.i("点击", "点下去到开始导航 ${SystemClock.uptimeMillis() - tab.tapAt}ms ${url.orEmpty().take(80)}")
+                    tab.tapAt = 0L
+                }
+                tab.navStart = SystemClock.uptimeMillis()
+                tab.resetMedia()
                 tab.url = url.orEmpty()
                 tab.loading = true
                 tab.error = null
@@ -326,24 +418,42 @@ class TabsController(
 
             override fun onPageFinished(view: WebView, url: String?) {
                 tab.loading = false
+                tab.tapPending = false
                 tab.url = view.url ?: url.orEmpty()
                 tab.title = view.title.orEmpty()
                 tab.canBack = view.canGoBack()
                 tab.canForward = view.canGoForward()
-                if (!tab.incognito && !tab.url.startsWith("about:")) store.addHistory(tab.title, tab.url)
-                view.post { tab.thumb = com.cfm.tx.browser.web.Thumbs.capture(view) }
-                view.evaluateJavascript(TAKEOVER_JS, null)
-                view.evaluateJavascript(SNIFF_JS) { raw ->
-                    runCatching {
-                        if (raw.isBlank() || raw == "null") return@runCatching
-                        val arr = org.json.JSONArray(raw)
-                        val list = mutableListOf<String>()
-                        for (i in 0 until arr.length()) {
-                            arr.optString(i).takeIf { it.startsWith("http") }?.let { list.add(it) }
-                        }
-                        tab.addMedia(list)
-                    }
+                if (tab.navStart > 0L) {
+                    AppLog.i("导航", "${tab.url.take(90)} 用时 ${SystemClock.uptimeMillis() - tab.navStart}ms")
+                    tab.navStart = 0L
                 }
+                if (!tab.incognito && !tab.url.startsWith("about:") && tab.url != tab.histUrl) {
+                    tab.histUrl = tab.url
+                    store.addHistory(tab.title, tab.url)
+                }
+                // 深色补丁要立刻生效；缩略图和视频嗅探会拖住正在画的页面，挪到渲染稳定之后再做
+                view.evaluateJavascript(if (store.forceDark.value) DARK_ON_JS else DARK_OFF_JS, null)
+                val doneUrl = tab.url
+                main.postDelayed({
+                    if (!tabs.contains(tab) || tab.url != doneUrl || tab.loading) return@postDelayed
+                    if (tab.id == activeId) tab.thumb = runCatching { Thumbs.capture(view) }.getOrNull()
+                    runCatching { view.evaluateJavascript(TAKEOVER_JS, null) }
+                    runCatching {
+                        view.evaluateJavascript(SNIFF_JS) { raw ->
+                            runCatching {
+                                if (raw.isBlank() || raw == "null") return@runCatching
+                                val arr = org.json.JSONArray(raw)
+                                val list = mutableListOf<String>()
+                                for (i in 0 until arr.length()) {
+                                    arr.optString(i).takeIf { it.startsWith("http") }?.let { list.add(it) }
+                                }
+                                tab.addMedia(list)
+                            }
+                        }
+                    }
+                    // 这一轮用掉的可能就是备用件，空闲了补回去
+                    warmUp(1500)
+                }, 500)
             }
 
             override fun onReceivedError(
@@ -353,6 +463,7 @@ class TabsController(
             ) {
                 if (!request.isForMainFrame) return
                 tab.loading = false
+                tab.tapPending = false
                 tab.errorCode = error.errorCode
                 tab.error = "${error.description}（错误码 ${error.errorCode}）"
             }
@@ -375,9 +486,14 @@ class TabsController(
             ): Boolean {
                 // target=_blank 之类：先拿到 transport 再建标签，取不到就不留野标签
                 val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
-                val newTab = newTab(null, activate = true)
+                val t0 = SystemClock.uptimeMillis()
+                // pending：这个标签还没开始导航，别把起始页闪出来再跳走
+                val newTab = newTab(null, activate = true, pending = true)
                 transport.webView = newTab.web
                 resultMsg.sendToTarget()
+                AppLog.i("新标签", "target=_blank 建标签 ${SystemClock.uptimeMillis() - t0}ms")
+                // 万一这个新窗口压根没发起导航，1.2 秒后让起始页正常露出来
+                main.postDelayed({ if (newTab.pendingNav && newTab.blank) newTab.pendingNav = false }, 1200)
                 return true
             }
 
