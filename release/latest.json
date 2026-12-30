@@ -1,35 +1,17 @@
 {
-  "versionName": "1.6.3",
-  "versionCode": 11,
-  "apkUrl": "https://raw.githubusercontent.com/CFM-tx/CFM-tx-browser/main/release/HIMI-Browser-1.6.3.apk",
-  "size": 14236863,
-  "sha256": "81dee0f79d34fda07753d8219a591fca68b29973c22237fa04b6da232ed251a5",
-  "notes": "改名 HiMi 浏览器与新图标，网页视频自动交给内置播放器，播放器续播/常亮/下载，长按恢复文字选择复制",
-  "changelog": [
-    {
-      "title": "品牌",
-      "items": [
-        "应用名改为 HiMi 浏览器，桌面图标重做：深石墨底 + 白色 H + 蓝色轨道弧"
-      ]
-    },
-    {
-      "title": "播放",
-      "items": [
-        "网页里的视频一开播就暂停网页那份，直接换成内置播放器，不用再手动选",
-        "内置播放器记住上次看到的位置，同一个地址再打开自动接着播",
-        "播放时不自动息屏；底部新增「下载这个视频」",
-        "双击屏幕左三分之一快退 10 秒、右三分之一快进 10 秒、中间暂停"
-      ]
-    },
-    {
-      "title": "长按",
-      "items": [
-        "长按普通文字不再弹空气泡，恢复系统的选择、复制、全选",
-        "长按链接/图片/视频的二级菜单照旧，空位置直接交给网页本身"
-      ]
-    }
-  ],
+  "versionName": "1.6.4",
+  "versionCode": 12,
+  "apkUrl": "https://raw.githubusercontent.com/CFM-tx/CFM-tx-browser/main/release/HIMI-Browser-1.6.4.apk",
+  "size": 14253247,
+  "sha256": "787b88516f8827697f1290822b9bea03738d45d21f0cacf5c73e543078a784a1",
+  "notes": "设置/菜单照夸克式极简白底重做，加下拉刷新、图标与名称、播放器续播与倍速记忆",
+  "changelog": [],
   "history": [
+    {
+      "versionName": "1.6.3",
+      "versionCode": 11,
+      "notes": "改名 HiMi 浏览器与新图标，网页视频自动交给内置播放器，播放器续播/常亮/下载，长按恢复文字选择复制"
+    },
     {
       "versionName": "1.6.2",
       "versionCode": 10,
@@ -54,11 +36,6 @@
       "versionName": "1.4.0",
       "versionCode": 6,
       "notes": "深浅色、播放器全屏、取流修复"
-    },
-    {
-      "versionName": "1.3.0",
-      "versionCode": 5,
-      "notes": "设置分组、内置播放器、应用内更新"
     }
   ]
 }

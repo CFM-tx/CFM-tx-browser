@@ -30,11 +30,23 @@ class EdgeSwipeFrame(context: Context) : FrameLayout(context) {
     /** 松手：committed 表示越过阈值真的切换，否则回弹 */
     var onEnd: (Boolean, Float) -> Unit = { _, _ -> }
 
+    /** 当前能不能下拉刷新：页面在顶部、不是空白页 */
+    var canRefresh: () -> Boolean = { false }
+
+    /** 下拉进度 0..1，用来画指示器 */
+    var onRefreshPull: (Float) -> Unit = { }
+
+    /** 松手越过阈值：触发刷新 */
+    var onRefresh: () -> Unit = { }
+
     private val density = context.resources.displayMetrics.density
     private val edgeWidth = (22 * density).toInt().coerceAtLeast((12 * density).toInt())
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
 
     private var dir = 0          // 1 回退 / -1 前进 / 0 未定
+    private var refreshPull = false   // 是否在做下拉刷新
+    private var rprog = 0f
+    private var ry0 = 0f
     private var x0 = 0f
     private var y0 = 0f
     private var captured = false
@@ -45,6 +57,9 @@ class EdgeSwipeFrame(context: Context) : FrameLayout(context) {
             MotionEvent.ACTION_DOWN -> {
                 x0 = ev.x
                 y0 = ev.y
+                ry0 = ev.y
+                refreshPull = false
+                rprog = 0f
                 captured = false
                 progress = 0f
                 dir = when {
@@ -55,6 +70,18 @@ class EdgeSwipeFrame(context: Context) : FrameLayout(context) {
             }
 
             MotionEvent.ACTION_MOVE -> {
+                // 下拉刷新：手指往下、页面在顶部、不是从边缘横滑起的头
+                if (!captured && dir == 0 && !refreshPull) {
+                    val dy = ev.y - ry0
+                    val dx = ev.x - x0
+                    if (dy > slop * 2 && abs(dy) > abs(dx) * 1.4f && canRefresh()) {
+                        refreshPull = true
+                        captured = true
+                        parent?.requestDisallowInterceptTouchEvent(true)
+                        onRefreshPull(0f)
+                        return true
+                    }
+                }
                 if (dir != 0 && !captured) {
                     val dx = ev.x - x0
                     val dy = ev.y - y0
@@ -84,6 +111,32 @@ class EdgeSwipeFrame(context: Context) : FrameLayout(context) {
 
     override fun onTouchEvent(ev: MotionEvent): Boolean {
         if (!captured) return super.onTouchEvent(ev)
+        if (refreshPull) {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_MOVE -> {
+                    rprog = ((ev.y - ry0) / (height * REFRESH_SPAN)).coerceIn(0f, 1f)
+                    onRefreshPull(rprog)
+                }
+
+                MotionEvent.ACTION_UP -> {
+                    val p = rprog
+                    refreshPull = false
+                    captured = false
+                    rprog = 0f
+                    dir = 0
+                    if (p >= REFRESH_COMMIT) onRefresh() else onRefreshPull(0f)
+                }
+
+                MotionEvent.ACTION_CANCEL -> {
+                    refreshPull = false
+                    captured = false
+                    rprog = 0f
+                    dir = 0
+                    onRefreshPull(0f)
+                }
+            }
+            return true
+        }
         when (ev.actionMasked) {
             MotionEvent.ACTION_MOVE -> {
                 val dx = ev.x - x0
@@ -113,5 +166,11 @@ class EdgeSwipeFrame(context: Context) : FrameLayout(context) {
     companion object {
         /** 拖动超过屏宽这个比例才算「确认切换」，小于就回弹 */
         const val COMMIT = 0.16f
+
+        /** 下拉多少屏高算拉满 */
+        const val REFRESH_SPAN = 0.30f
+
+        /** 拉过这个比例松手就刷新 */
+        const val REFRESH_COMMIT = 0.45f
     }
 }

@@ -58,6 +58,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.cfm.tx.browser.ui.CircleIconButton
 import com.cfm.tx.browser.ui.glass
+import com.cfm.tx.browser.browserApp
 import com.cfm.tx.browser.ui.press
 import com.cfm.tx.browser.ui.theme.C
 import com.cfm.tx.browser.ui.theme.T
@@ -151,6 +152,10 @@ fun VideoPlayerScreen(
         onDispose { runCatching { player.release() } }
     }
 
+    // 记着看到哪儿、倍速多少，下次同一个地址接着看
+    val posKey = remember(url) { "pos_" + url.hashCode().toUInt().toString(16) }
+    val prefs = remember { ctx.getSharedPreferences("player-pos", android.content.Context.MODE_PRIVATE) }
+
     var zoomFill by remember { mutableStateOf(false) }
 
     // 进播放页就全屏：隐藏系统栏并横过来
@@ -163,8 +168,10 @@ fun VideoPlayerScreen(
     }
 
     DisposableEffect(Unit) {
-        // 播放时别让屏幕自己灭
-        activity?.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // 播放时别让屏幕自己灭（可在设置里关）
+        if (ctx.browserApp.store.keepAwake.value) {
+            activity?.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
         onDispose {
             activity?.window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             val ctrl = activity?.let { androidx.core.view.WindowCompat.getInsetsController(it.window, it.window.decorView) }
@@ -176,15 +183,12 @@ fun VideoPlayerScreen(
     var playing by remember { mutableStateOf(true) }
     var position by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
-    var speed by remember { mutableStateOf(1f) }
+    var speed by remember { mutableStateOf(prefs.getFloat("speed", 1f)) }
     var controls by remember { mutableStateOf(true) }
     var seekPreview by remember { mutableStateOf<Long?>(null) }
     var errorText by remember { mutableStateOf<String?>(null) }
     var resumeTip by remember { mutableStateOf<String?>(null) }
 
-    // 记着看到哪儿，下次同一个地址接着看
-    val posKey = remember(url) { "pos_" + url.hashCode().toUInt().toString(16) }
-    val prefs = remember { ctx.getSharedPreferences("player-pos", android.content.Context.MODE_PRIVATE) }
 
     DisposableEffect(url, headerMode) {
         val listener = object : Player.Listener {
@@ -196,6 +200,7 @@ fun VideoPlayerScreen(
                 if (state == Player.STATE_READY) {
                     duration = player.duration.coerceAtLeast(0)
                     errorText = null
+                    if (speed != 1f) player.setPlaybackSpeed(speed)
                     val saved = prefs.getLong(posKey, 0L)
                     if (saved > 5_000L && duration > saved + 10_000L) {
                         player.seekTo(saved)
@@ -449,6 +454,7 @@ fun VideoPlayerScreen(
                                         .press {
                                             speed = s
                                             player.setPlaybackSpeed(s)
+                                            prefs.edit().putFloat("speed", s).apply()
                                         }
                                         .padding(horizontal = 9.dp, vertical = 4.dp),
                                 )

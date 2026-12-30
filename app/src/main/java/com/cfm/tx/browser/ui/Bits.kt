@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.cfm.tx.browser.ui.theme.C
 import com.cfm.tx.browser.ui.theme.T
 
@@ -340,5 +341,53 @@ fun LoadingDots() {
                     .background(C.accent.copy(alpha = a)),
             )
         }
+    }
+}
+
+/** 带说明的开关行：标题 + 一行说明 + 右侧开关，点整行也能切 */
+@Composable
+fun ToggleRow(title: String, desc: String? = null, checked: Boolean, onToggle: (Boolean) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .press(tap = Haptics.Tap.Toggle) { onToggle(!checked) }
+            .padding(horizontal = 18.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = T.body.copy(fontSize = 15.sp))
+            if (desc != null) {
+                Spacer(Modifier.height(3.dp))
+                Text(desc, style = T.foot.copy(lineHeight = 16.sp), maxLines = 2)
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        SmallSwitch(checked = checked)
+    }
+}
+
+
+/** 开关本体（不改尺寸，只做底色与白点位移） */
+@Composable
+private fun SmallSwitch(checked: Boolean) {
+    val x by androidx.compose.animation.core.animateDpAsState(
+        if (checked) 21.dp else 3.dp,
+        androidx.compose.animation.core.spring(dampingRatio = 0.72f, stiffness = 700f),
+        label = "smallSwitch",
+    )
+    Box(
+        Modifier
+            .size(width = 44.dp, height = 26.dp)
+            .background(
+                if (checked) C.accent else C.strokeStrong,
+                RoundedCornerShape(13.dp),
+            ),
+    ) {
+        Box(
+            Modifier
+                .padding(start = x, top = 3.dp)
+                .size(20.dp)
+                .background(Color.White, RoundedCornerShape(10.dp)),
+        )
     }
 }

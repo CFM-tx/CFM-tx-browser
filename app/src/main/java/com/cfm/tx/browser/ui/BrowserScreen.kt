@@ -67,6 +67,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -127,6 +128,17 @@ fun BrowserScreen() {
     var libraryTab by remember { mutableIntStateOf(-1) }
     var showAi by remember { mutableStateOf(false) }
     var showMedia by remember { mutableStateOf(false) }
+    var pull by remember { mutableFloatStateOf(0f) }
+    var refreshing by remember { mutableStateOf(false) }
+    // 刷新一开始 loading 会变 true，等它落回 false 再把指示器收起来
+    val pageLoading = controller.active()?.loading == true
+    LaunchedEffect(refreshing, pageLoading) {
+        if (refreshing && !pageLoading) {
+            kotlinx.coroutines.delay(600)
+            refreshing = false
+            pull = 0f
+        }
+    }
     var webFull by remember { mutableStateOf(false) }
     var showDownloads by remember { mutableStateOf(false) }
     var playing by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -175,7 +187,7 @@ fun BrowserScreen() {
         controller.onOpenVideo = { u ->
             val tab = controller.active()
             val pick = u.takeIf { it.startsWith("http") } ?: tab?.media?.lastOrNull().orEmpty()
-            if (pick.isNotBlank() && playing == null && !webFull && !showMedia && !showSettings) {
+            if (pick.isNotBlank() && store.preferBuiltin.value && playing == null && !webFull && !showMedia && !showSettings) {
                 playing = pick to (tab?.displayTitle.orEmpty())
             }
         }
@@ -383,6 +395,20 @@ fun BrowserScreen() {
                 AndroidView(
                     factory = { c ->
                         EdgeSwipeFrame(c).also { frame ->
+                            frame.canRefresh = {
+                                val t = controller.active()
+                                t != null && t.url.isNotBlank() && t.web.scrollY == 0 && !refreshing
+                            }
+                            frame.onRefreshPull = { p -> pull = p }
+                            frame.onRefresh = {
+                                val t = controller.active()
+                                if (t != null) {
+                                    refreshing = true
+                                    pull = 1f
+                                    Haptics.play(ctx, Haptics.Tap.Confirm)
+                                    t.web.reload()
+                                }
+                            }
                             frame.canBack = { true }
                             frame.canForward = { controller.active()?.web?.canGoForward() == true }
                             frame.onStart = { back ->
@@ -425,6 +451,16 @@ fun BrowserScreen() {
                         }
                     },
                 )
+
+                if (pull > 0f || refreshing) {
+                    PullIndicator(
+                        progress = pull,
+                        refreshing = refreshing,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = (8 + 46 * pull).dp),
+                    )
+                }
 
                 if (blank) {
                     NewTabPage(
@@ -577,6 +613,7 @@ fun BrowserScreen() {
                 desktopUa = store.desktopUa.value,
                 forceDark = store.forceDark.value,
                 mediaCount = active?.media?.size ?: 0,
+                pageTitle = active?.displayTitle.orEmpty(),
                 zoom = store.pageZoom.value,
                 onDismiss = { showMenu = false },
                 actions = MenuActions(
@@ -636,6 +673,14 @@ fun BrowserScreen() {
                                 reader = tab.displayTitle to text
                             }
                         }
+                    },
+                    onReload = {
+                        active?.web?.reload()
+                        showMenu = false
+                    },
+                    onTabs = {
+                        showMenu = false
+                        showTabs = true
                     },
                     onMedia = {
                         showMenu = false
@@ -947,6 +992,10 @@ fun BrowserScreen() {
                 onOpenDev = {
                     showSettings = false
                     showDev = true
+                },
+                onOpenDownloads = {
+                    showSettings = false
+                    showDownloads = true
                 },
                 onCheckUpdate = {
                     showSettings = false

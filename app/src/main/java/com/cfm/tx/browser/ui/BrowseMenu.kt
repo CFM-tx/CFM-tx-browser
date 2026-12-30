@@ -18,7 +18,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DarkMode
@@ -26,9 +25,11 @@ import androidx.compose.material.icons.outlined.DesktopWindows
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Print
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
@@ -41,9 +42,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.cfm.tx.browser.ui.q.QPressable
 import com.cfm.tx.browser.ui.theme.C
 import com.cfm.tx.browser.ui.theme.T
 
@@ -68,11 +72,13 @@ class MenuActions(
     val onAi: () -> Unit = {},
     val onSettings: () -> Unit = {},
     val onCustomizeHome: () -> Unit = {},
+    val onReload: () -> Unit = {},
+    val onTabs: () -> Unit = {},
 )
 
 /**
- * 统一菜单：顶部四个常用入口 + 三组功能。
- * 全应用只保留「底栏导航」和「这个菜单」两个入口，避免功能散落各处。
+ * 统一菜单：上半是两排常用图标（不带底色块，纯图标 + 文字），
+ * 下半是当前网页与显示类条目。全应用只保留底栏与这个菜单两个入口。
  */
 @Composable
 fun BrowseMenu(
@@ -82,6 +88,7 @@ fun BrowseMenu(
     forceDark: Boolean,
     mediaCount: Int,
     zoom: Int,
+    pageTitle: String,
     actions: MenuActions,
     onDismiss: () -> Unit,
 ) {
@@ -95,99 +102,140 @@ fun BrowseMenu(
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 18.dp)
-                .glass(radius = 24.dp, fill = C.sheet),
+                .padding(horizontal = 10.dp, vertical = 16.dp)
+                .glass(radius = 26.dp, fill = C.sheet),
         ) {
+            // 头部：站点图标 + 名称 + 保护状态 + 右上两个圆钮
+            Row(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 10.dp, top = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier
+                        .size(42.dp)
+                        .background(if (C.light) Color(0xFFEFF0F3) else Color(0x14FFFFFF), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Outlined.Language,
+                        null,
+                        tint = C.text2,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        pageTitle.ifBlank { "HiMi 浏览器" },
+                        style = T.body.copy(fontSize = 15.sp, color = C.text),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text("浏览隐私安全保护中", style = T.foot.copy(color = C.text3))
+                }
+                MenuCircle(Icons.Outlined.Add, "新建标签页") { actions.onNewTab() }
+                MenuCircle(Icons.Outlined.Settings, "设置") { actions.onSettings() }
+            }
+
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 440.dp)
-                    .verticalScroll(rememberScrollState())
-                    .padding(vertical = 12.dp),
+                    .heightIn(max = 460.dp)
+                    .verticalScroll(rememberScrollState()),
             ) {
-                // 常用四宫格
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                ) {
-                    QuickTile(Icons.Outlined.Add, "新建标签页") { actions.onNewTab() }
-                    QuickTile(Icons.Outlined.VisibilityOff, "无痕标签页") { actions.onNewIncognito() }
-                    QuickTile(Icons.Outlined.History, "历史记录") { actions.onHistory() }
-                    QuickTile(Icons.Outlined.Download, "下载内容") { actions.onDownloads() }
+                // 两排常用图标
+                Column(Modifier.fillMaxWidth().padding(top = 14.dp, start = 8.dp, end = 8.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        GridTile(Icons.Outlined.Bookmarks, "书签") { actions.onLibrary() }
+                        GridTile(Icons.Outlined.Download, "下载/文件") { actions.onDownloads() }
+                        GridTile(Icons.Outlined.MenuBook, "阅读模式") { actions.onRead() }
+                        GridTile(Icons.Outlined.Share, "分享") { actions.onShare() }
+                        GridTile(Icons.Outlined.Refresh, "刷新") { actions.onReload() }
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        GridTile(Icons.Outlined.History, "历史") { actions.onHistory() }
+                        GridTile(
+                            if (bookmarked) Icons.Outlined.Star else Icons.Outlined.StarBorder,
+                            if (bookmarked) "移除书签" else "加入书签",
+                        ) { actions.onToggleBookmark() }
+                        GridTile(Icons.Outlined.DesktopWindows, "多窗口") { actions.onTabs() }
+                        GridTile(Icons.Outlined.DarkMode, "暗夜模式") { actions.onToggleDark() }
+                        GridTile(Icons.Outlined.VisibilityOff, "无痕") { actions.onNewIncognito() }
+                    }
                 }
 
-                GroupLabel("当前网页")
-                MenuRow(
-                    icon = if (bookmarked) Icons.Outlined.Star else Icons.Outlined.StarBorder,
-                    label = if (bookmarked) "移除书签" else "添加书签",
-                    enabled = hasPage,
-                ) { actions.onToggleBookmark() }
-                MenuRow(Icons.Outlined.Add, "添加到主屏幕", enabled = hasPage) { actions.onAddShortcut() }
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 20.dp, top = 16.dp)
+                        .height(0.7.dp)
+                        .background(if (C.light) Color(0x14000000) else Color(0x1FFFFFFF)),
+                )
+
+                Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp)) {
+                    Text("当前网页", style = T.foot.copy(color = C.text3), modifier = Modifier.weight(1f))
+                    Text("${zoom}%", style = T.foot.copy(color = C.text3))
+                }
+
+                MenuRow(Icons.Outlined.Home, "添加到主屏幕", enabled = hasPage) { actions.onAddShortcut() }
                 MenuRow(Icons.Outlined.ContentCopy, "复制链接地址", enabled = hasPage) { actions.onCopyLink() }
-                MenuRow(Icons.Outlined.Share, "分享", enabled = hasPage) { actions.onShare() }
                 MenuRow(Icons.Outlined.Search, "在网页中查找", enabled = hasPage) { actions.onFind() }
-                MenuRow(Icons.Outlined.MenuBook, "阅读模式", enabled = hasPage) { actions.onRead() }
                 MenuRow(
                     Icons.Outlined.PlayCircle,
                     if (mediaCount > 0) "播放视频（$mediaCount）" else "播放视频",
                     enabled = hasPage,
                 ) { actions.onMedia() }
+                MenuRow(Icons.Outlined.ZoomIn, "页面缩放", enabled = hasPage) { actions.onZoom() }
+                MenuRow(Icons.Outlined.DesktopWindows, "桌面版网站", trailing = if (desktopUa) "开" else "关") {
+                    actions.onToggleDesktop()
+                }
+                MenuRow(Icons.Outlined.DarkMode, "网页强制深色", trailing = if (forceDark) "开" else "关") {
+                    actions.onToggleDark()
+                }
                 MenuRow(Icons.Outlined.Print, "打印", enabled = hasPage) { actions.onPrint() }
-
-                GroupLabel("显示")
-                MenuRow(
-                    Icons.Outlined.ZoomIn,
-                    "页面缩放",
-                    trailing = "$zoom%",
-                ) { actions.onZoom() }
-                MenuRow(
-                    Icons.Outlined.DesktopWindows,
-                    if (desktopUa) "桌面版网站（已开）" else "桌面版网站",
-                    trailing = if (desktopUa) "开" else "关",
-                ) { actions.onToggleDesktop() }
-                MenuRow(
-                    Icons.Outlined.DarkMode,
-                    if (forceDark) "网页强制深色（已开）" else "网页强制深色",
-                    trailing = if (forceDark) "开" else "关",
-                ) { actions.onToggleDark() }
-
-                GroupLabel("应用")
                 MenuRow(Icons.Outlined.Bookmarks, "书签与历史记录") { actions.onLibrary() }
                 MenuRow(Icons.Outlined.Home, "自定义新标签页") { actions.onCustomizeHome() }
-                MenuRow(Icons.Outlined.AutoAwesome, "AI 助手", enabled = hasPage) { actions.onAi() }
                 MenuRow(Icons.Outlined.Settings, "设置") { actions.onSettings() }
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
         }
     }
 }
 
 @Composable
-private fun GroupLabel(text: String) {
-    Text(
-        text,
-        style = T.foot.copy(color = C.text3),
-        modifier = Modifier.padding(start = 22.dp, top = 14.dp, bottom = 2.dp),
-    )
-}
-
-@Composable
-private fun QuickTile(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Column(
-        Modifier
-            .padding(horizontal = 2.dp)
-            .press(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
+private fun MenuCircle(icon: ImageVector, desc: String, onClick: () -> Unit) {
+    QPressable(onClick = onClick) {
         Box(
-            Modifier.size(44.dp).glass(radius = 14.dp, fill = C.glassSoft),
+            Modifier
+                .size(40.dp)
+                .background(if (C.light) Color(0xFFEFF0F3) else Color(0x14FFFFFF), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, label, tint = C.text, modifier = Modifier.size(20.dp))
+            Icon(icon, desc, tint = C.text, modifier = Modifier.size(20.dp))
         }
-        Spacer(Modifier.height(6.dp))
-        Text(label, style = T.foot.copy(color = C.text2))
+    }
+}
+
+/** 图标 + 文字，不带底色块（照参考图那种轻的排法） */
+@Composable
+private fun GridTile(icon: ImageVector, label: String, onClick: () -> Unit) {
+    QPressable(onClick = onClick) {
+        Column(
+            Modifier
+                .width(62.dp)
+                .padding(vertical = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Icon(icon, label, tint = C.text, modifier = Modifier.size(23.dp))
+            Spacer(Modifier.height(7.dp))
+            Text(
+                label,
+                style = T.foot.copy(fontSize = 11.sp, color = C.text2),
+                maxLines = 1,
+            )
+        }
     }
 }
 
@@ -199,27 +247,19 @@ private fun MenuRow(
     trailing: String? = null,
     onClick: () -> Unit,
 ) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .press(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 22.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            icon,
-            null,
-            tint = if (enabled) C.text else C.text3.copy(alpha = 0.4f),
-            modifier = Modifier.size(19.dp),
-        )
-        Spacer(Modifier.width(14.dp))
-        Text(
-            label,
-            style = T.body.copy(color = if (enabled) C.text else C.text3.copy(alpha = 0.4f)),
-            modifier = Modifier.weight(1f),
-        )
-        if (trailing != null) {
-            Text(trailing, style = T.sub.copy(color = C.text3))
+    QPressable(enabled = enabled, onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, null, tint = if (enabled) C.text2 else C.text3.copy(alpha = 0.4f), modifier = Modifier.size(19.dp))
+            Spacer(Modifier.width(14.dp))
+            Text(
+                label,
+                style = T.body.copy(fontSize = 14.5.sp, color = if (enabled) C.text else C.text3.copy(alpha = 0.4f)),
+                modifier = Modifier.weight(1f),
+            )
+            if (trailing != null) Text(trailing, style = T.sub.copy(color = C.text3))
         }
     }
 }

@@ -88,6 +88,22 @@ class Store(ctx: Context) {
     }
 
     /** 更新渠道：0 自动 / 1 局域网端口 / 2 Git 仓库 */
+    /** 网页里的视频自动交给内置播放器 */
+    val preferBuiltin = mutableStateOf(sp.getBoolean("prefer_builtin", true))
+
+    fun setPreferBuiltin(on: Boolean) {
+        preferBuiltin.value = on
+        sp.edit().putBoolean("prefer_builtin", on).apply()
+    }
+
+    /** 播放时保持屏幕常亮 */
+    val keepAwake = mutableStateOf(sp.getBoolean("keep_awake", true))
+
+    fun setKeepAwake(on: Boolean) {
+        keepAwake.value = on
+        sp.edit().putBoolean("keep_awake", on).apply()
+    }
+
     val updateSource = mutableStateOf(sp.getInt("update_source", 0))
 
     fun setUpdateSource(id: Int) {
