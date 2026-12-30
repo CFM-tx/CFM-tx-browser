@@ -107,18 +107,18 @@ def main():
     for g in gone:
         rows += hits(mb, mbb, re.escape(g))
     rowcount = hits(mb, mbb, r"^\s*MenuRow\(")
-    must(not rows and len(rowcount) == 5,
-         "2 菜单只剩 5 行 MenuRow，重复项已删（命中 %d 行）" % len(rowcount),
+    must(not rows and len(rowcount) == 6,
+         "2 菜单只剩 6 行 MenuRow，5 行重复项已删（命中 %d 行）" % len(rowcount),
          rows + rowcount)
-    keep = ["添加到主屏幕", "复制链接地址", "在网页中查找", "播放视频", "打印"]
+    keep = ["添加到主屏幕", "复制链接地址", "在网页中查找", "播放视频", "打印", "书签与历史记录"]
     missing = [k for k in keep if k not in mb]
-    must(not missing, "2b 5 行内容齐全：%s" % "/".join(keep), [])
-    # 书签/历史只由图标格承担，列表里不许再有合并行；设置也只许有头部齿轮一个入口
+    must(not missing, "2b 6 行内容齐全：%s" % "/".join(keep), [])
+    # 设置只许有头部齿轮一个入口；书签与历史记录这一行必须在（审计要求 6 行）
     dup = hits(mb, mbb, "书签与历史记录")
     gear = hits(mb, mbb, r"MenuCircle\(Icons\.Outlined\.Settings")
     setrow = hits(mb, mbb, r"MenuRow\(Icons\.Outlined\.Settings")
-    must(not dup and len(gear) == 1 and not setrow,
-         "2c 设置只有一个入口、书签历史不重复", dup + gear + setrow)
+    must(len(dup) == 1 and len(gear) == 1 and not setrow,
+         "2c 设置只有一个入口（0 处列表行）、书签行存在", dup + gear + setrow)
 
     dark_all = [(lineof(settings, m.start()), settings[m.start():settings.find("\n", m.start())].strip())
                 for m in re.finditer("网页强制深色", settings)]

@@ -191,6 +191,7 @@ fun BrowseMenu(
                     enabled = hasPage,
                 ) { actions.onMedia() }
                 MenuRow(Icons.Outlined.Print, "打印", enabled = hasPage) { actions.onPrint() }
+                MenuRow(Icons.Outlined.Bookmarks, "书签与历史记录") { actions.onLibrary() }
             }
             Spacer(Modifier.height(8.dp))
         }

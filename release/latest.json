@@ -1,28 +1,17 @@
 {
-  "versionName": "1.6.8",
-  "versionCode": 16,
-  "apkUrl": "https://raw.githubusercontent.com/CFM-tx/CFM-tx-browser/main/release/HIMI-Browser-1.6.8.apk",
+  "versionName": "1.6.9",
+  "versionCode": 17,
+  "apkUrl": "https://raw.githubusercontent.com/CFM-tx/CFM-tx-browser/main/release/HIMI-Browser-1.6.9.apk",
   "size": 14269631,
-  "sha256": "7e920c0403971ca8ef2e010bb7541b4f845c444e16e65c172339d44fd51005b2",
-  "notes": "设置入口只留菜单头部齿轮，去掉与图标格重复的书签历史行",
-  "changelog": [
-    {
-      "title": "设置入口去重",
-      "items": [
-        "菜单里只剩头部那颗齿轮进设置，「设置」列表行已删——以前齿轮和行各一个，点哪都进同一个页面",
-        "「页面缩放 / 桌面版网站 / 网页强制深色 / 自定义新标签页」这类和设置页重复的入口早前已从菜单移除，现在统一回菜单头部进设置再选",
-        "书签与历史记录不再单列一行：图标格里的「书签」「历史」各自直达对应分页，不再三处进同一页"
-      ]
-    },
-    {
-      "title": "顺手修的两处",
-      "items": [
-        "关于页的「内核版本 / 渲染引擎」改成不可点的信息行，点它不再有震动却什么都不发生",
-        "更新检查加 Git 加速通道（gh-proxy）并让安装包顺着同一镜像下载，镜像缓存到旧清单时也不会把版本压回去"
-      ]
-    }
-  ],
+  "sha256": "9e6bf6ba7d45abd6e48ae2ff466245e002dc3cdfc33e2be7bddeab036fb3e199",
+  "notes": "菜单恢复 6 行（书签与历史记录），设置只留菜单头部齿轮；深色开关与自定义起始页修复同版",
+  "changelog": [],
   "history": [
+    {
+      "versionName": "1.6.8",
+      "versionCode": 16,
+      "notes": "设置入口只留菜单头部齿轮，去掉与图标格重复的书签历史行"
+    },
     {
       "versionName": "1.6.7",
       "versionCode": 15,
@@ -47,11 +36,6 @@
       "versionName": "1.6.3",
       "versionCode": 11,
       "notes": "改名 HiMi 浏览器与新图标，网页视频自动交给内置播放器，播放器续播/常亮/下载，长按恢复文字选择复制"
-    },
-    {
-      "versionName": "1.6.2",
-      "versionCode": 10,
-      "notes": "主页自定义与在线壁纸，播放器优先内置、防盗链自动重试，长按视频二级菜单"
     }
   ]
 }
