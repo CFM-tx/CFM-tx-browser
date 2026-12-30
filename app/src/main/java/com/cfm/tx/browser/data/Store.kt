@@ -30,6 +30,14 @@ class Store(ctx: Context) {
     val history = mutableStateOf(read("history"))
     val shortcuts = mutableStateOf(loadShortcuts())
 
+    /** 0 跟随系统 / 1 浅色 / 2 深色 */
+    val themeMode = mutableStateOf(sp.getInt("theme_mode", 0))
+
+    fun setThemeMode(mode: Int) {
+        themeMode.value = mode
+        sp.edit().putInt("theme_mode", mode).apply()
+    }
+
     fun setEngine(e: SearchEngine) {
         engine.value = e
         sp.edit().putString("engine", e.id).apply()

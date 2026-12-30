@@ -20,8 +20,8 @@ android {
         applicationId = "com.cfm.tx.browser"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.1.0"
+        versionCode = 5
+        versionName = "1.3.0"
         vectorDrawables { useSupportLibrary = true }
     }
 
@@ -79,4 +79,6 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.compose.icons.extended)
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.ui)
 }

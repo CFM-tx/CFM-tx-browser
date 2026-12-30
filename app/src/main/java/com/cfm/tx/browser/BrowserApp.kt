@@ -5,6 +5,7 @@ import android.content.Context
 import com.cfm.tx.browser.api.AiClient
 import com.cfm.tx.browser.data.AiSettings
 import com.cfm.tx.browser.data.Store
+import com.cfm.tx.browser.ui.theme.C
 import com.cfm.tx.browser.web.TabsController
 
 class BrowserApp : Application() {
@@ -12,6 +13,7 @@ class BrowserApp : Application() {
     lateinit var tabs: TabsController
     lateinit var ai: AiSettings
     lateinit var aiClient: AiClient
+    var activity: MainActivity? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -20,7 +22,21 @@ class BrowserApp : Application() {
         ai = AiSettings(this)
         aiClient = AiClient(ai)
         tabs.newTab()
+        applyTheme()
     }
+
+    /** 跟随系统或手动指定，最终只落到一个开关：C.light */
+    fun applyTheme(systemNight: Boolean = isSystemNight()) {
+        C.light = when (store.themeMode.value) {
+            1 -> false
+            2 -> true
+            else -> !systemNight
+        }
+    }
+
+    private fun isSystemNight(): Boolean =
+        (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
 }
 
 val Context.browserApp: BrowserApp

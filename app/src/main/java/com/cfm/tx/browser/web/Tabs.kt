@@ -41,6 +41,16 @@ class Tab(val id: Long, val web: WebView) {
     var canBack by mutableStateOf(false)
     var canForward by mutableStateOf(false)
 
+    /** 页面里嗅到的视频直链（mp4/m3u8/webm/mkv），给内置播放器用 */
+    var media by mutableStateOf<List<String>>(emptyList())
+
+    fun addMedia(urls: List<String>) {
+        if (urls.isEmpty()) return
+        val merged = LinkedHashSet(media)
+        urls.forEach { if (it.startsWith("http")) merged.add(it) }
+        if (merged.size != media.size) media = merged.toList().takeLast(8)
+    }
+
     val blank: Boolean get() = url.isBlank()
     val displayTitle: String get() = title.ifBlank { url.substringAfter("://").substringBefore('/') }.ifBlank { "新标签" }
 }
@@ -197,7 +207,17 @@ class TabsController(
                 }
             }
 
+            override fun shouldInterceptRequest(
+                view: WebView,
+                request: WebResourceRequest,
+            ): android.webkit.WebResourceResponse? {
+                val u = request.url.toString()
+                if (isMediaUrl(u)) tab.addMedia(listOf(u))
+                return null
+            }
+
             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                tab.media = emptyList()
                 tab.url = url.orEmpty()
                 tab.loading = true
                 tab.error = null
@@ -212,6 +232,17 @@ class TabsController(
                 tab.canBack = view.canGoBack()
                 tab.canForward = view.canGoForward()
                 if (!tab.url.startsWith("about:")) store.addHistory(tab.title, tab.url)
+                view.evaluateJavascript(SNIFF_JS) { raw ->
+                    runCatching {
+                        if (raw.isBlank() || raw == "null") return@runCatching
+                        val arr = org.json.JSONArray(raw)
+                        val list = mutableListOf<String>()
+                        for (i in 0 until arr.length()) {
+                            arr.optString(i).takeIf { it.startsWith("http") }?.let { list.add(it) }
+                        }
+                        tab.addMedia(list)
+                    }
+                }
             }
 
             override fun onReceivedError(
@@ -310,4 +341,32 @@ fun looksPrivate(host: String): Boolean {
     val a = m.groupValues[1].toIntOrNull() ?: return false
     val b = m.groupValues[2].toIntOrNull() ?: return false
     return a == 10 || (a == 192 && b == 168) || (a == 172 && b in 16..31) || a == 127
+}
+
+/** 页面里现成的 <video> 源（含 blob 之外的直链），页面自己的播放器加载完才有值 */
+private const val SNIFF_JS = """
+(function(){
+  try {
+    var out = [];
+    var vs = document.querySelectorAll('video');
+    for (var i = 0; i < vs.length; i++) {
+      var v = vs[i];
+      var src = v.currentSrc || v.src || '';
+      if (src && src.indexOf('http') === 0) out.push(src);
+      var sources = v.querySelectorAll('source');
+      for (var j = 0; j < sources.length; j++) {
+        var s2 = sources[j].src || '';
+        if (s2 && s2.indexOf('http') === 0) out.push(s2);
+      }
+    }
+    return out;
+  } catch (e) { return '[]'; }
+})()
+"""
+
+/** 资源请求里能认出是视频的：按扩展名判断，避免把普通接口当视频 */
+internal fun isMediaUrl(url: String): Boolean {
+    val path = url.substringBefore('?').lowercase()
+    return path.endsWith(".mp4") || path.endsWith(".m3u8") || path.endsWith(".webm") ||
+        path.endsWith(".mkv") || path.endsWith(".m4v") || path.endsWith(".mpd")
 }

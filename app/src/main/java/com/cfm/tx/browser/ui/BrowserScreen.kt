@@ -32,6 +32,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowForward
@@ -56,6 +59,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,7 +79,10 @@ import com.cfm.tx.browser.browserApp
 import com.cfm.tx.browser.ui.theme.C
 import com.cfm.tx.browser.ui.theme.T
 import com.cfm.tx.browser.web.Tab
+import com.cfm.tx.browser.player.VideoPlayerScreen
+import com.cfm.tx.browser.web.pageText
 import com.cfm.tx.browser.web.normalizeInput
+import kotlinx.coroutines.launch
 
 @Composable
 fun BrowserScreen() {
@@ -92,6 +99,13 @@ fun BrowserScreen() {
     var showSettings by remember { mutableStateOf(false) }
     var libraryTab by remember { mutableStateOf(-1) }   // -1 关闭，0 书签，1 历史
     var showAi by remember { mutableStateOf(false) }
+    var showMedia by remember { mutableStateOf(false) }
+    var showDownloads by remember { mutableStateOf(false) }
+    var playing by remember { mutableStateOf<Pair<String, String>?>(null) }   // 直链 to 标题
+    var reader by remember { mutableStateOf<Pair<String, String>?>(null) }    // 标题 to 正文
+    var update by remember { mutableStateOf<com.cfm.tx.browser.update.UpdateInfo?>(null) }
+    var tip by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
 
     val active = controller.active()
     val url = active?.url.orEmpty()
@@ -99,6 +113,19 @@ fun BrowserScreen() {
 
     LaunchedEffect(active?.id, url, editing) {
         if (!editing) addressText = url
+    }
+
+    LaunchedEffect(tip) {
+        if (tip != null) {
+            kotlinx.coroutines.delay(2200)
+            tip = null
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        runCatching { com.cfm.tx.browser.update.Updater.check() }.onSuccess { info ->
+            if (info.versionCode > com.cfm.tx.browser.BuildConfig.VERSION_CODE) update = info
+        }
     }
 
     fun submitAddress() {
@@ -111,6 +138,11 @@ fun BrowserScreen() {
 
     BackHandler {
         when {
+            playing != null -> playing = null
+            reader != null -> reader = null
+            showDownloads -> showDownloads = false
+            showMedia -> showMedia = false
+            update != null -> update = null
             showAi -> showAi = false
             libraryTab >= 0 -> libraryTab = -1
             showSettings -> showSettings = false
@@ -269,6 +301,11 @@ fun BrowserScreen() {
                 BottomAction(Icons.Outlined.ArrowForward, "前进", enabled = active?.web?.canGoForward() == true) {
                     active?.web?.goForward()
                 }
+                if (!active?.media.isNullOrEmpty()) {
+                    BottomAction(Icons.Outlined.PlayCircle, "视频") {
+                        showMedia = true
+                    }
+                }
                 BottomAction(Icons.Outlined.Home, "新标签") {
                     controller.newTab()
                 }
@@ -295,6 +332,19 @@ fun BrowserScreen() {
                 BottomAction(Icons.Outlined.MoreHoriz, "菜单") {
                     showMenu = true
                 }
+            }
+        }
+
+        tip?.let { msg ->
+            Box(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 8.dp)
+                    .glass(radius = 16.dp, fill = C.glassStrong)
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+            ) {
+                Text(msg, style = T.sub.copy(color = C.text))
             }
         }
 
@@ -357,6 +407,24 @@ fun BrowserScreen() {
                     showAi = true
                     showMenu = false
                 }
+                MenuRow(Icons.Outlined.PlayCircle, "播放视频（${active?.media?.size ?: 0}）", enabled = canBookmark) {
+                    showMedia = true
+                    showMenu = false
+                }
+                MenuRow(Icons.Outlined.MenuBook, "阅读模式", enabled = canBookmark) {
+                    val tab = controller.active()
+                    showMenu = false
+                    if (tab != null) {
+                        scope.launch {
+                            val text = tab.web.pageText(30000)
+                            reader = tab.displayTitle to text
+                        }
+                    }
+                }
+                MenuRow(Icons.Outlined.Download, "下载管理") {
+                    showMenu = false
+                    showDownloads = true
+                }
                 MenuRow(Icons.Outlined.Bookmarks, "书签与历史") {
                     libraryTab = 0
                     showMenu = false
@@ -399,7 +467,57 @@ fun BrowserScreen() {
 
         // ---------- 设置 ----------
         if (showSettings) {
-            SettingsScreen(onBack = { showSettings = false })
+            SettingsScreen(
+                onBack = { showSettings = false },
+                onCheckUpdate = {
+                    showSettings = false
+                    scope.launch {
+                        runCatching { com.cfm.tx.browser.update.Updater.check() }
+                            .onSuccess { info ->
+                                if (info.versionCode > com.cfm.tx.browser.BuildConfig.VERSION_CODE) {
+                                    update = info
+                                } else {
+                                    update = null
+                                    tip = "已是最新版本"
+                                }
+                            }
+                            .onFailure { tip = it.message ?: "检查更新失败" }
+                    }
+                },
+            )
+        }
+
+        if (showMedia) {
+            Sheet(onDismiss = { showMedia = false }) {
+                val list = controller.active()?.media.orEmpty()
+                if (list.isEmpty()) {
+                    Text("这一页还没嗅到视频直链，等页面里的播放器加载一下再看。", style = T.sub.copy(color = C.text3), modifier = Modifier.padding(16.dp))
+                }
+                list.forEach { m ->
+                    MenuRow(Icons.Outlined.PlayCircle, m.substringAfterLast('/').take(48).ifBlank { m.take(48) }) {
+                        playing = m to (controller.active()?.displayTitle.orEmpty())
+                        showMedia = false
+                    }
+                }
+            }
+        }
+
+        playing?.let { (m, t) ->
+            VideoPlayerScreen(url = m, title = t, onBack = { playing = null })
+        }
+
+        reader?.let { (t, text) ->
+            ReaderScreen(title = t, url = url, text = text, onBack = { reader = null })
+        }
+
+        if (showDownloads) {
+            DownloadsScreen(onBack = { showDownloads = false })
+        }
+
+        update?.let { info ->
+            Sheet(onDismiss = { update = null }) {
+                UpdateSheet(info = info, currentVersion = com.cfm.tx.browser.BuildConfig.VERSION_NAME, onDismiss = { update = null })
+            }
         }
 
         if (showAi) {
@@ -459,7 +577,7 @@ fun Sheet(onDismiss: () -> Unit, content: @Composable () -> Unit) {
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 18.dp)
-                .glass(radius = 24.dp, fill = Color(0xF0121216))
+                .glass(radius = 24.dp, fill = C.sheet)
                 .padding(vertical = 10.dp),
         ) {
             content()
@@ -530,7 +648,7 @@ private fun TabsSheet(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .padding(12.dp)
-                .glass(radius = 24.dp, fill = Color(0xF0121216))
+                .glass(radius = 24.dp, fill = C.sheet)
                 .padding(14.dp),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

@@ -12,8 +12,35 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        (application as BrowserApp).activity = this
+        (application as BrowserApp).applyTheme()
         handleIntent(intent)
-        setContent { BrowserScreen() }
+        setContent {
+            // 读一下状态，主题切换时整棵树重组
+            com.cfm.tx.browser.ui.theme.C.light
+            androidx.compose.material3.MaterialTheme {
+                BrowserScreen()
+            }
+        }
+
+        applyBarIcons()
+    }
+
+    /** 状态栏图标跟主题走：浅色底配深色图标 */
+    fun applyBarIcons() {
+        val light = com.cfm.tx.browser.ui.theme.C.light
+        val insets = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+        insets.isAppearanceLightStatusBars = light
+        insets.isAppearanceLightNavigationBars = light
+        window.decorView.setBackgroundColor(
+            if (light) android.graphics.Color.parseColor("#F4F4F7") else android.graphics.Color.parseColor("#08080A"),
+        )
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        (application as BrowserApp).applyTheme()
+        applyBarIcons()
     }
 
     override fun onNewIntent(intent: Intent) {

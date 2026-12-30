@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.rememberScrollState
@@ -24,9 +25,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -49,13 +54,14 @@ import com.cfm.tx.browser.api.AiError
 import com.cfm.tx.browser.data.AiSettings
 import kotlinx.coroutines.launch
 import com.cfm.tx.browser.BuildConfig
+import com.cfm.tx.browser.MainActivity
 import com.cfm.tx.browser.browserApp
 import com.cfm.tx.browser.data.SearchEngine
 import com.cfm.tx.browser.ui.theme.C
 import com.cfm.tx.browser.ui.theme.T
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onCheckUpdate: () -> Unit = {}) {
     val ctx = LocalContext.current
     val app = ctx.browserApp
     val store = app.store
@@ -72,6 +78,10 @@ fun SettingsScreen(onBack: () -> Unit) {
     var testing by remember { mutableStateOf(false) }
     var testMsg by remember { mutableStateOf<String?>(null) }
     var testOk by remember { mutableStateOf(false) }
+    var openSections by remember { mutableStateOf(setOf("look", "search")) }
+    fun toggleSection(id: String) {
+        openSections = if (id in openSections) openSections - id else openSections + id
+    }
 
     Column(
         Modifier
@@ -89,17 +99,17 @@ fun SettingsScreen(onBack: () -> Unit) {
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 6.dp),
         ) {
-            // 大模型
-            GlassCard {
+            SectionCard(
+                id = "ai",
+                title = "AI 助手",
+                note = "总结本页 · 翻译 · 解释代码 · 问这一页",
+                icon = Icons.Outlined.AutoAwesome,
+                open = "ai" in openSections,
+                onToggle = { toggleSection("ai") },
+            ) {
                 Column(Modifier.padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.AutoAwesome, null, tint = C.accent, modifier = Modifier.size(17.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("大模型（AI 助手）", style = T.h3)
-                    }
-                    Spacer(Modifier.height(4.dp))
                     Text(
-                        "用于「总结本页 / 翻译 / 解释代码 / 问这一页」。支持任意 OpenAI 兼容接口，密钥用 Android Keystore 加密后存本机。",
+                        "任意 OpenAI 兼容接口都能接，密钥用 Android Keystore 加密后存本机。",
                         style = T.sub.copy(color = C.text2),
                     )
                     Spacer(Modifier.height(10.dp))
@@ -209,13 +219,16 @@ fun SettingsScreen(onBack: () -> Unit) {
 
             Spacer(Modifier.height(14.dp))
 
-            // 搜索引擎
-            GlassCard {
+            SectionCard(
+                id = "search",
+                title = "搜索引擎",
+                note = "地址栏输入的不是网址时用它搜",
+                icon = Icons.Outlined.Search,
+                open = "search" in openSections,
+                onToggle = { toggleSection("search") },
+            ) {
                 Column(Modifier.padding(16.dp)) {
-                    Text("搜索引擎", style = T.h3)
-                    Spacer(Modifier.height(4.dp))
-                    Text("地址栏里输入的不是网址时，用这家去搜", style = T.sub.copy(color = C.text3))
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(2.dp))
                     val engines = SearchEngine.entries
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         ChoiceChip(engines[0].label, store.engine.value == engines[0]) { store.setEngine(engines[0]) }
@@ -229,12 +242,35 @@ fun SettingsScreen(onBack: () -> Unit) {
                 }
             }
 
-            // 显示
+            // 外观
             Spacer(Modifier.height(14.dp))
-            GlassCard {
+            SectionCard(
+                id = "look",
+                title = "外观",
+                note = "深浅色 · 页面显示",
+                icon = Icons.Outlined.DarkMode,
+                open = "look" in openSections,
+                onToggle = { toggleSection("look") },
+            ) {
                 Column(Modifier.padding(16.dp)) {
-                    Text("显示", style = T.h3)
-                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        ChoiceChip("跟随系统", store.themeMode.value == 0, Modifier.weight(1f)) {
+                            store.setThemeMode(0)
+                            app.applyTheme()
+                            (ctx as? MainActivity)?.applyBarIcons()
+                        }
+                        ChoiceChip("浅色", store.themeMode.value == 1, Modifier.weight(1f)) {
+                            store.setThemeMode(1)
+                            app.applyTheme()
+                            (ctx as? MainActivity)?.applyBarIcons()
+                        }
+                        ChoiceChip("深色", store.themeMode.value == 2, Modifier.weight(1f)) {
+                            store.setThemeMode(2)
+                            app.applyTheme()
+                            (ctx as? MainActivity)?.applyBarIcons()
+                        }
+                    }
+                    Spacer(Modifier.height(14.dp))
                     ToggleRow(
                         title = "桌面版网页",
                         desc = "用桌面 Chrome 的 UA 请求，站点会给电脑版页面；部分站点在平板上更好用",
@@ -257,9 +293,15 @@ fun SettingsScreen(onBack: () -> Unit) {
 
             // 数据
             Spacer(Modifier.height(14.dp))
-            GlassCard {
+            SectionCard(
+                id = "data",
+                title = "浏览数据",
+                note = "清缓存、清 Cookie、清历史与收藏",
+                icon = Icons.Outlined.DeleteOutline,
+                open = "data" in openSections,
+                onToggle = { toggleSection("data") },
+            ) {
                 Column(Modifier.padding(16.dp)) {
-                    Text("浏览数据", style = T.h3)
                     Spacer(Modifier.height(4.dp))
                     Text(
                         if (cleared) "已清除 Cookie、缓存与历史" else "收藏会保留，只清 Cookie、缓存和历史记录",
@@ -275,15 +317,15 @@ fun SettingsScreen(onBack: () -> Unit) {
             }
 
             // 关于
-            Spacer(Modifier.height(14.dp))
-            GlassCard {
+            SectionCard(
+                id = "about",
+                title = "关于",
+                note = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · 系统 WebView 内核",
+                icon = Icons.Outlined.Info,
+                open = "about" in openSections,
+                onToggle = { toggleSection("about") },
+            ) {
                 Column(Modifier.padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.Info, null, tint = C.purple, modifier = Modifier.size(17.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("关于", style = T.h3)
-                    }
-                    Spacer(Modifier.height(8.dp))
                     KeyValueRow("版本", "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
                     KeyValueRow("包名", "com.cfm.tx.browser")
                     KeyValueRow("内核", "系统 WebView")
@@ -297,6 +339,8 @@ fun SettingsScreen(onBack: () -> Unit) {
                         "内核由系统的 Android System WebView 提供，跟着系统和商店更新。遇到站点提示“浏览器不受支持”，用菜单里的「用 Chrome 打开」走 Custom Tabs 兜底。",
                         style = T.foot.copy(lineHeight = 17.sp),
                     )
+                    Spacer(Modifier.height(12.dp))
+                    GhostButton("检查更新", onClick = onCheckUpdate)
                 }
             }
             Spacer(Modifier.height(30.dp))
@@ -305,11 +349,11 @@ fun SettingsScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun ChoiceChip(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun ChoiceChip(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
-        Modifier
+        modifier
             .height(36.dp)
-            .width(110.dp)
+            .defaultMinSize(minWidth = 96.dp)
             .background(
                 if (selected) C.text else C.glassSoft,
                 RoundedCornerShape(18.dp),
@@ -391,6 +435,46 @@ private fun FieldLine(
                     }
                 },
             )
+        }
+    }
+}
+
+/** 可折叠分组卡：标题一行 + 展开后的内容，设置项多了也不乱 */
+@Composable
+private fun SectionCard(
+    id: String,
+    title: String,
+    note: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    open: Boolean,
+    onToggle: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    GlassCard {
+        Column {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .press(onClick = onToggle)
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(icon, null, tint = if (open) C.accent else C.text3, modifier = Modifier.size(17.dp))
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = T.h3)
+                    if (note.isNotBlank()) {
+                        Text(note, style = T.foot, maxLines = 1)
+                    }
+                }
+                Icon(
+                    if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                    if (open) "收起" else "展开",
+                    tint = C.text3,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            if (open) content()
         }
     }
 }
