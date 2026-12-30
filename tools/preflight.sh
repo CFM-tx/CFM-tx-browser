@@ -17,8 +17,8 @@ chk "菜单里没有第二处设置入口" 0 "grep -c 'MenuRow(Icons.Outlined.Se
 chk "设置齿轮仍在菜单头部" 1 "grep -c 'MenuCircle(Icons.Outlined.Settings' $MENU"
 
 # 2) 菜单只剩当前网页的 6 行动作（书签与历史记录留在列表里，四宫格是快捷图标）
-chk "菜单 6 行动作" 6 "grep -c '^ *MenuRow(' $MENU"
-chk "书签与历史记录仍在" 1 "grep -c '书签与历史记录' $MENU"
+chk "菜单 5 行动作" 5 "grep -c '^ *MenuRow(' $MENU"
+chk "书签与历史记录已删" 0 "grep -c '书签与历史记录' $MENU"
 
 # 3) 设置页没有空实现的行（点进去什么都没发生的死入口）
 chk "设置页无空 onClick 行" 0 "grep -c 'arrow = false) {}' $SET"
