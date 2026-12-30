@@ -13,6 +13,7 @@ import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
+import com.cfm.tx.browser.logW
 
 data class ChangeGroup(val title: String, val items: List<String>)
 
@@ -53,8 +54,12 @@ object Updater {
     /** Git 仓库里的清单（走 raw，匿名可读） */
     const val GIT_FEED = "https://raw.githubusercontent.com/CFM-tx/CFM-tx-browser/main/release/latest.json"
 
-    /** raw 偶尔抽风时的镜像，同仓库同文件 */
-    const val GIT_MIRROR = "https://cdn.jsdelivr.net/gh/CFM-tx/CFM-tx-browser@main/release/latest.json"
+    /** raw 在国内常连不上，走 CDN 镜像；同仓库同文件 */
+    const val GIT_MIRROR = "https://fastly.jsdelivr.net/gh/CFM-tx/CFM-tx-browser@main/release/latest.json"
+
+    /** 第二道镜像：raw 反向代理，2026-12-31 实测可用且不会像 jsDelivr 那样缓存旧清单 */
+    const val GIT_PROXY = "https://gh-proxy.com/https://raw.githubusercontent.com/CFM-tx/CFM-tx-browser/main/release/latest.json"
+    private const val PROXY_PREFIX = "https://gh-proxy.com/"
 
     private val base = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
@@ -71,8 +76,13 @@ object Updater {
         val channel = UpdateChannel.of(mode)
         val order = when (channel) {
             UpdateChannel.LAN -> listOf(LAN_FEED to "局域网")
-            UpdateChannel.GIT -> listOf(GIT_FEED to "Git", GIT_MIRROR to "Git 镜像")
-            UpdateChannel.AUTO -> listOf(LAN_FEED to "局域网", GIT_FEED to "Git", GIT_MIRROR to "Git 镜像")
+            UpdateChannel.GIT -> listOf(GIT_PROXY to "Git 加速", GIT_MIRROR to "Git 镜像", GIT_FEED to "Git")
+            UpdateChannel.AUTO -> listOf(
+                LAN_FEED to "局域网",
+                GIT_PROXY to "Git 加速",
+                GIT_MIRROR to "Git 镜像",
+                GIT_FEED to "Git",
+            )
         }
         var best: UpdateInfo? = null
         val errors = mutableListOf<String>()
@@ -80,14 +90,15 @@ object Updater {
             val info = try {
                 read(feed, label)
             } catch (e: Exception) {
+                logW("更新检查 $label", e)
                 errors.add("$label：${e.message ?: "连不上"}")
                 continue
             }
             if (info.versionCode > currentCode && (best == null || info.versionCode > best.versionCode)) {
                 best = info
             }
-            // 局域网已经有更高的包，就不用再去公网问一遍
-            if (best != null && channel == UpdateChannel.AUTO) break
+            // 局域网命中就不再问公网；其余渠道要把最高版本比完，避免镜像缓存旧清单把版本压回去
+            if (best != null && channel == UpdateChannel.LAN) break
         }
         if (best == null && errors.size == order.size) {
             error(errors.joinToString("；"))
@@ -109,10 +120,11 @@ object Updater {
                 }
                 groups.add(ChangeGroup(g.optString("title"), items))
             }
+            val rawApk = obj.optString("apkUrl")
             return UpdateInfo(
                 versionName = obj.optString("versionName"),
                 versionCode = obj.optInt("versionCode"),
-                apkUrl = obj.optString("apkUrl"),
+                apkUrl = throughMirror(rawApk, url),
                 size = obj.optLong("size"),
                 sha256 = obj.optString("sha256"),
                 notes = obj.optString("notes"),
@@ -120,6 +132,17 @@ object Updater {
                 channel = label,
             )
         }
+    }
+
+    /** 清单从镜像拿到的，就顺着同一个镜像下包，否则 raw 在手机上大概率下不动 */
+    private fun throughMirror(apkUrl: String, feed: String): String = when {
+        apkUrl.isBlank() -> apkUrl
+        feed.startsWith(PROXY_PREFIX) -> PROXY_PREFIX + apkUrl
+        feed.contains("jsdelivr.net/gh/") ->
+            apkUrl
+                .replace("https://raw.githubusercontent.com/", "https://fastly.jsdelivr.net/gh/")
+                .replace("/main/release/", "@main/release/")
+        else -> apkUrl
     }
 
     suspend fun download(

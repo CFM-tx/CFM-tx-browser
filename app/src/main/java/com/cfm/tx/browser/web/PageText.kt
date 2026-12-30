@@ -4,6 +4,7 @@ import android.webkit.WebView
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.json.JSONTokener
 import kotlin.coroutines.resume
+import com.cfm.tx.browser.logW
 
 /**
  * 把当前页面正文抽出来喂给模型：
@@ -28,6 +29,7 @@ suspend fun WebView.pageText(limit: Int = 12000): String = suspendCancellableCor
             if (cont.isActive) cont.resume(text.take(limit))
         }
     } catch (e: Exception) {
+        logW("取网页正文", e)
         if (cont.isActive) cont.resume("")
     }
 }
@@ -40,6 +42,7 @@ suspend fun WebView.selectedText(limit: Int = 4000): String = suspendCancellable
             if (cont.isActive) cont.resume(text.take(limit))
         }
     } catch (e: Exception) {
+        logW("取选中文字", e)
         if (cont.isActive) cont.resume("")
     }
 }

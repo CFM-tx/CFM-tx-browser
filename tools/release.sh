@@ -24,11 +24,16 @@ s = re.sub(r'versionName\s*=\s*"[^"]*"', f'versionName = "{ver}"', s)
 open(p, 'w').write(s)
 PY
 
+# 1.5) 门禁：断言清单（bash 版 + 按函数切片的 python 版）都过才发版
+bash tools/preflight.sh || { echo "门禁没过（preflight.sh），停在这里不发版"; exit 1; }
+python3 tools/preflight.py || { echo "门禁没过（preflight.py），停在这里不发版"; exit 1; }
+
 # 2) 编译
 env -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy \
   JAVA_HOME=/home/user/jdk17 /home/user/gradle-8.9/bin/gradle assembleRelease --no-daemon -g /tmp/gh \
-  -Dorg.gradle.jvmargs="-Xmx2400m -XX:MaxMetaspaceSize=512m -Djavax.net.ssl.trustStore=/home/user/tools/truststore.jks -Djavax.net.ssl.trustStorePassword=changeit" \
-  -Porg.gradle.parallel=false -Pkotlin.compiler.execution.strategy=in-process
+  --project-cache-dir /tmp/bpc \
+  -Dorg.gradle.jvmargs="-Xmx1500m -XX:MaxMetaspaceSize=384m -Djavax.net.ssl.trustStore=/home/user/tools/truststore.jks -Djavax.net.ssl.trustStorePassword=changeit" \
+  -Porg.gradle.parallel=false -Dorg.gradle.vfs.watch=false -Dkotlin.compiler.execution.strategy=daemon -Dkotlin.daemon.jvm.options="-Xmx600m"
 
 # 3) 核对版本与签名
 APK_IN="app/build/outputs/apk/release/app-release.apk"

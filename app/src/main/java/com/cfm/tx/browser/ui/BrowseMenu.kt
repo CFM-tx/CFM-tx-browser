@@ -36,7 +36,6 @@ import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material.icons.outlined.ZoomIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -86,8 +85,6 @@ class MenuActions(
 fun BrowseMenu(
     hasPage: Boolean,
     bookmarked: Boolean,
-    desktopUa: Boolean,
-    forceDark: Boolean,
     mediaCount: Int,
     zoom: Int,
     pageTitle: String,
@@ -193,17 +190,8 @@ fun BrowseMenu(
                     if (mediaCount > 0) "播放视频（$mediaCount）" else "播放视频",
                     enabled = hasPage,
                 ) { actions.onMedia() }
-                MenuRow(Icons.Outlined.ZoomIn, "页面缩放", enabled = hasPage) { actions.onZoom() }
-                MenuRow(Icons.Outlined.DesktopWindows, "桌面版网站", trailing = if (desktopUa) "开" else "关") {
-                    actions.onToggleDesktop()
-                }
-                MenuRow(Icons.Outlined.DarkMode, "网页强制深色", trailing = if (forceDark) "开" else "关") {
-                    actions.onToggleDark()
-                }
                 MenuRow(Icons.Outlined.Print, "打印", enabled = hasPage) { actions.onPrint() }
                 MenuRow(Icons.Outlined.Bookmarks, "书签与历史记录") { actions.onLibrary() }
-                MenuRow(Icons.Outlined.Home, "自定义新标签页") { actions.onCustomizeHome() }
-                MenuRow(Icons.Outlined.Settings, "设置") { actions.onSettings() }
             }
             Spacer(Modifier.height(8.dp))
         }

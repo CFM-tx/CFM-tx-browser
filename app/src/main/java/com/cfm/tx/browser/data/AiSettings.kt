@@ -10,6 +10,7 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import com.cfm.tx.browser.logW
 
 /** 用 Android Keystore 里的 AES-GCM 密钥加密 API Key：明文不落盘、不进日志 */
 object SecretBox {
@@ -31,6 +32,7 @@ object SecretBox {
             gen.generateKey()
         }
     } catch (e: Exception) {
+        logW("AI 密钥生成", e)
         null
     }
 
@@ -43,6 +45,7 @@ object SecretBox {
             val enc = cipher.doFinal(plain.toByteArray())
             Base64.encodeToString(cipher.iv, Base64.NO_WRAP) + "|" + Base64.encodeToString(enc, Base64.NO_WRAP)
         } catch (e: Exception) {
+            logW("AI 密钥加密", e)
             ""
         }
     }
@@ -60,6 +63,7 @@ object SecretBox {
             )
             String(cipher.doFinal(Base64.decode(bodyB64, Base64.NO_WRAP)))
         } catch (e: Exception) {
+            logW("AI 密钥解密", e)
             ""
         }
     }

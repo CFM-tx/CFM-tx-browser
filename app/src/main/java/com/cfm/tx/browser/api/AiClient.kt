@@ -10,6 +10,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
+import com.cfm.tx.browser.logW
 
 class AiError(message: String, val code: Int = 0) : Exception(message)
 
@@ -63,6 +64,7 @@ class AiClient(private val settings: AiSettings) {
         } catch (e: AiError) {
             throw e
         } catch (e: Exception) {
+            logW("AI 请求", e)
             throw AiError("请求失败：${e.message ?: e.javaClass.simpleName}")
         }
     }

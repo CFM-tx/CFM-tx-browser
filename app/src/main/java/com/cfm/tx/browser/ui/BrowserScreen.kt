@@ -97,6 +97,7 @@ import com.cfm.tx.browser.ui.glass.GlassMaterial
 import com.cfm.tx.browser.ui.glass.liquidGlass
 import com.cfm.tx.browser.web.EdgeSwipeFrame
 import com.cfm.tx.browser.web.Finder
+import com.cfm.tx.browser.web.HOME_URL
 import com.cfm.tx.browser.web.HitInfo
 import com.cfm.tx.browser.web.Tab
 import com.cfm.tx.browser.web.enqueueDownload
@@ -125,9 +126,9 @@ fun BrowserScreen() {
     var showTabs by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showData by remember { mutableStateOf(false) }
-    var showHome by remember { mutableStateOf(false) }
+    /** 新标签页自定义页：跟起始页本身无关，单独一个状态，别跟别的浮层互相顶掉 */
+    var showCustomize by remember { mutableStateOf(false) }
     var showDev by remember { mutableStateOf(false) }
-    var showZoom by remember { mutableStateOf(false) }
     var libraryTab by remember { mutableIntStateOf(-1) }
     var showAi by remember { mutableStateOf(false) }
     var showMedia by remember { mutableStateOf(false) }
@@ -168,12 +169,29 @@ fun BrowserScreen() {
     var lastBackAt by remember { mutableLongStateOf(0L) }
     val scope = rememberCoroutineScope()
 
+    /**
+     * 全屏页面互斥：同一时刻只留一个，免得设置和新标签页自定义叠在一起、
+     * 返回时不知道该关哪一层。
+     */
+    fun closePages() {
+        showMenu = false
+        showTabs = false
+        showSettings = false
+        showData = false
+        showCustomize = false
+        showDev = false
+        showDownloads = false
+        showAi = false
+        libraryTab = -1
+    }
+
     val active = controller.active()
     val url = active?.url.orEmpty()
     val blank = active == null || active.blank
 
     LaunchedEffect(active?.id, url, editing) {
-        if (!editing) addressText = url
+        // 起始页在地址栏里就是空的，别把 about:blank 露出来
+        if (!editing) addressText = if (url == HOME_URL) "" else url
     }
 
     LaunchedEffect(tip) {
@@ -239,13 +257,12 @@ fun BrowserScreen() {
             reader != null -> { reader = null; return true }
             showDownloads -> { showDownloads = false; return true }
             showMedia -> { showMedia = false; return true }
-            showZoom -> { showZoom = false; return true }
             hit != null -> { hit = null; return true }
             update != null -> { update = null; return true }
             showAi -> { showAi = false; return true }
             libraryTab >= 0 -> { libraryTab = -1; return true }
             showDev -> { showDev = false; return true }
-            showHome -> { showHome = false; return true }
+            showCustomize -> { showCustomize = false; return true }
             showData -> { showData = false; return true }
             showSettings -> { showSettings = false; return true }
             showMenu -> { showMenu = false; return true }
@@ -284,7 +301,7 @@ fun BrowserScreen() {
     BackHandler { stepBack(allowExit = true) }
 
     // 边缘手势要归自己：把系统返回手势从屏幕两侧窄带里让出来
-    val chromeVisible = !webFull && !showSettings && !showData && !showHome && !showDev && !showAi && libraryTab < 0 &&
+    val chromeVisible = !webFull && !showSettings && !showData && !showCustomize && !showDev && !showAi && libraryTab < 0 &&
         playing == null && reader == null && !showDownloads
     LaunchedEffect(chromeVisible) {
         (act as? MainActivity)?.setEdgeGestureExclusion(chromeVisible)
@@ -482,14 +499,14 @@ fun BrowserScreen() {
                         onSearch = { controller.loadInActive(it) },
                         onAddShortcut = { store.addShortcut("", normalizeInput(it, store.engine.value)) },
                         onRemoveShortcut = { store.removeShortcut(it) },
-                        onManageBookmarks = { libraryTab = 0 },
-                        onManageHistory = { libraryTab = 1 },
+                        onManageBookmarks = { closePages(); libraryTab = 0 },
+                        onManageHistory = { closePages(); libraryTab = 1 },
                         wallpaper = store.wallpaperUri.value,
                         showSearch = store.homeSearch.value,
                         showShortcuts = store.homeShortcuts.value,
                         showRecent = store.homeRecent.value,
                         showBookmarks = store.homeBookmarks.value,
-                        onCustomize = { showHome = true },
+                        onCustomize = { closePages(); showCustomize = true },
                     )
                 }
 
@@ -583,13 +600,9 @@ fun BrowserScreen() {
                     }
                 }
                 BottomAction(Icons.Outlined.Home, "新标签页") {
-                    if (controller.tabs.size == 1) {
-                        controller.active()?.web?.loadUrl("about:blank")
-                    } else {
-                        controller.newTab()
-                    }
+                    if (controller.tabs.size == 1) controller.goHome() else controller.newTab()
                 }
-                BottomAction(Icons.Outlined.MoreHoriz, "菜单") { showMenu = true }
+                BottomAction(Icons.Outlined.MoreHoriz, "菜单") { closePages(); showMenu = true }
             }
         }
 
@@ -647,8 +660,6 @@ fun BrowserScreen() {
             BrowseMenu(
                 hasPage = !blank,
                 bookmarked = active != null && store.isBookmarked(active.url),
-                desktopUa = store.desktopUa.value,
-                forceDark = store.forceDark.value,
                 mediaCount = active?.media?.size ?: 0,
                 pageTitle = active?.displayTitle.orEmpty(),
                 zoom = store.pageZoom.value,
@@ -664,11 +675,11 @@ fun BrowserScreen() {
                         tip = "无痕标签页：不记历史，关掉即清"
                     },
                     onHistory = {
-                        showMenu = false
+                        closePages()
                         libraryTab = 1
                     },
                     onDownloads = {
-                        showMenu = false
+                        closePages()
                         showDownloads = true
                     },
                     onToggleBookmark = {
@@ -697,10 +708,6 @@ fun BrowserScreen() {
                         showMenu = false
                         findOpen = true
                     },
-                    onZoom = {
-                        showMenu = false
-                        showZoom = true
-                    },
                     onRead = {
                         showMenu = false
                         val tab = controller.active()
@@ -716,7 +723,7 @@ fun BrowserScreen() {
                         showMenu = false
                     },
                     onTabs = {
-                        showMenu = false
+                        closePages()
                         showTabs = true
                     },
                     onMedia = {
@@ -748,20 +755,16 @@ fun BrowserScreen() {
                         showMenu = false
                     },
                     onLibrary = {
-                        showMenu = false
+                        closePages()
                         libraryTab = 0
                     },
                     onAi = {
-                        showMenu = false
+                        closePages()
                         showAi = true
                     },
                     onSettings = {
-                        showMenu = false
+                        closePages()
                         showSettings = true
-                    },
-                    onCustomizeHome = {
-                        showMenu = false
-                        showHome = true
                     },
                 ),
             )
@@ -787,53 +790,6 @@ fun BrowserScreen() {
                 },
                 onDismiss = { showTabs = false },
             )
-        }
-
-        // ---------- 缩放 ----------
-        if (showZoom) {
-            val options = listOf(75, 100, 125, 150, 200)
-            Sheet(onDismiss = { showZoom = false }) {
-                Text(
-                    "页面缩放",
-                    style = T.h3,
-                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
-                )
-                Column(Modifier.padding(horizontal = 18.dp, vertical = 4.dp)) {
-                    options.chunked(3).forEach { rowItems ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            rowItems.forEach { p ->
-                                Box(
-                                    Modifier
-                                        .weight(1f)
-                                        .height(40.dp)
-                                        .glass(
-                                            radius = 12.dp,
-                                            fill = if (store.pageZoom.value == p) C.accent else C.glassSoft,
-                                        )
-                                        .press {
-                                            store.setPageZoom(p)
-                                            controller.applyZoom(p)
-                                            showZoom = false
-                                            tip = "页面缩放 $p%"
-                                        },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        "$p%",
-                                        style = T.sub.copy(
-                                            color = if (store.pageZoom.value == p) Color.White else C.text,
-                                        ),
-                                    )
-                                }
-                            }
-                            if (rowItems.size < 3) {
-                                repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
-                            }
-                        }
-                        Spacer(Modifier.height(8.dp))
-                    }
-                }
-            }
         }
 
         // ---------- 长按网页 ----------
@@ -1007,8 +963,8 @@ fun BrowserScreen() {
             DataScreen(onBack = { showData = false })
         }
 
-        if (showHome) {
-            HomeCustomizeScreen(onBack = { showHome = false })
+        if (showCustomize) {
+            HomeCustomizeScreen(onBack = { showCustomize = false })
         }
 
         if (showDev) {
@@ -1019,19 +975,19 @@ fun BrowserScreen() {
             SettingsScreen(
                 onBack = { showSettings = false },
                 onOpenData = {
-                    showSettings = false
+                    closePages()
                     showData = true
                 },
                 onOpenHome = {
-                    showSettings = false
-                    showHome = true
+                    closePages()
+                    showCustomize = true
                 },
                 onOpenDev = {
-                    showSettings = false
+                    closePages()
                     showDev = true
                 },
                 onOpenDownloads = {
-                    showSettings = false
+                    closePages()
                     showDownloads = true
                 },
                 onCheckUpdate = {

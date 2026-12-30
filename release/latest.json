@@ -1,30 +1,17 @@
 {
-  "versionName": "1.6.6",
-  "versionCode": 14,
-  "apkUrl": "https://raw.githubusercontent.com/CFM-tx/CFM-tx-browser/main/release/HIMI-Browser-1.6.6.apk",
+  "versionName": "1.6.7",
+  "versionCode": 15,
+  "apkUrl": "https://raw.githubusercontent.com/CFM-tx/CFM-tx-browser/main/release/HIMI-Browser-1.6.7.apk",
   "size": 14269631,
-  "sha256": "ed4f5866e4837ebf77c6c1601dc86aca1334f2113b61800563a0e8fcda6a962a",
-  "notes": "液态玻璃材质落地：地址栏/底栏/菜单/查找条/起始页按 LiquidGlass 三层光学重做",
-  "changelog": [
-    {
-      "title": "液态玻璃材质（照 LiquidGlass 那套做的原生版）",
-      "items": [
-        "新增统一材质库：Liquid / Frosted / Hybrid 三档，全仓一个入口，页面不再自造玻璃底",
-        "每块玻璃四层光学：实底 + 上亮下暗填充 + 顶部光泽 + 斜向掠光 + 1dp 折射描边 + 内缩 2dp 的第二道描边（边缘像把背景弯了一下）",
-        "不做实时高斯：WebView 是独立合成层，抓帧模糊会掉帧并抓到黑块，这里用光学层模拟",
-        "地址栏胶囊、底部工具条改成 Liquid，页面滑过时有明显的边缘折射",
-        "菜单浮层、多标签/媒体/缩放面板、顶部提示条改 Frosted，文字更清楚",
-        "AI 悬浮按钮与「结果已就绪」条、起始页搜索卡与磁贴改 Hybrid，按下高光提亮一档"
-      ]
-    },
-    {
-      "title": "文档",
-      "items": [
-        "docs/材质规范-液态玻璃.md：四层模型、三档参数、落点表、四条门禁"
-      ]
-    }
-  ],
+  "sha256": "52194c17af384d81ef976ac466abd4124ef7711e2ac6edfb28ea0679d8f15ffa",
+  "notes": "修复新标签页自定义入口与网页强制深色失效，菜单收缩到 6 行，下载与标签生命周期加固",
+  "changelog": [],
   "history": [
+    {
+      "versionName": "1.6.6",
+      "versionCode": 14,
+      "notes": "液态玻璃材质落地：地址栏/底栏/菜单/查找条/起始页按 LiquidGlass 三层光学重做"
+    },
     {
       "versionName": "1.6.5",
       "versionCode": 13,
@@ -49,11 +36,6 @@
       "versionName": "1.6.1",
       "versionCode": 9,
       "notes": "这一版把界面与交互拉齐到统一规范：文案、标签页网格、删除浏览数据页、新标签页壁纸与自定义、全局触感，开发者选项藏进关于连点。"
-    },
-    {
-      "versionName": "1.6.0",
-      "versionCode": 8,
-      "notes": "更新拆成两条通道，同一份清单放在 NAS 端口和 Git 仓库两处，哪条通就用哪条。"
     }
   ]
 }

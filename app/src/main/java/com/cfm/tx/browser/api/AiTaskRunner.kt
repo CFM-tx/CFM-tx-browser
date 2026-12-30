@@ -10,6 +10,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import com.cfm.tx.browser.logW
 
 /**
  * AI 请求的后台执行器：跑在 Application 作用域，退出 AI 页面、切标签、回桌面都不打断。
@@ -53,6 +54,7 @@ class AiTaskRunner(private val ctx: Context) {
             } catch (e: AiError) {
                 error.value = e.message
             } catch (e: Exception) {
+                logW("AI 任务", e)
                 error.value = e.message ?: "调用失败"
             } finally {
                 running.value = false

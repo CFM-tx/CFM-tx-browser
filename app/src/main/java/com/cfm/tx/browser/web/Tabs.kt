@@ -1,11 +1,8 @@
 package com.cfm.tx.browser.web
 
 import android.annotation.SuppressLint
-import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
-import android.os.Environment
 import android.webkit.CookieManager
 import android.webkit.DownloadListener
 import android.webkit.URLUtil
@@ -28,9 +25,13 @@ import com.cfm.tx.browser.data.SearchEngine
 import com.cfm.tx.browser.data.Store
 import com.cfm.tx.browser.ui.theme.C
 import java.net.URLEncoder
+import com.cfm.tx.browser.logW
 
 private const val DESKTOP_UA =
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+
+/** 起始页地址：新建标签页和「回新标签页」都停在这里，界面按空白页处理 */
+const val HOME_URL = "about:blank"
 
 /** 长按网页拿到的命中信息：链接 / 图片 / 选中的文字 */
 data class HitInfo(val kind: String, val url: String?, val text: String?)
@@ -53,14 +54,20 @@ class Tab(val id: Long, val web: WebView, val incognito: Boolean = false) {
         if (urls.isEmpty()) return
         val merged = LinkedHashSet(media)
         urls.forEach { if (it.startsWith("http")) merged.add(it) }
-        if (merged.size != media.size) media = merged.toList().takeLast(8)
+        val next = merged.toList().takeLast(8)
+        if (next != media) media = next
     }
 
     /** 侧滑预览用的缩略图，页面加载完时拍一张 */
     var thumb: android.graphics.Bitmap? = null
 
-    val blank: Boolean get() = url.isBlank()
-    val displayTitle: String get() = title.ifBlank { url.substringAfter("://").substringBefore('/') }.ifBlank { "新建标签页" }
+    /** about:blank 也要算空白，不然起始页被一个空 WebView 挡住 */
+    val blank: Boolean get() = url.isBlank() || url == HOME_URL
+
+    val displayTitle: String
+        get() = title.takeIf { it.isNotBlank() && it != HOME_URL }
+            ?: url.substringAfter("://").substringBefore('/').takeIf { it.isNotBlank() && it != HOME_URL }
+            ?: "新建标签页"
 }
 
 /**
@@ -99,17 +106,28 @@ class TabsController(
         if (index < 0) return
         tabs.removeAt(index)
         tab.web.stopLoading()
-        tab.web.loadUrl("about:blank")
+        tab.web.loadUrl(HOME_URL)
         tab.web.destroy()
-        if (tabs.isEmpty()) {
-            newTab()
-        } else if (activeId == tab.id) {
-            activeId = tabs[(index - 1).coerceAtLeast(0)].id
+        when {
+            tabs.isEmpty() -> newTab()
+            // 统一规则：先接右边那个（顶上来的是同一个下标），到头了再接左边
+            activeId == tab.id -> activeId = tabs[index.coerceAtMost(tabs.size - 1)].id
         }
     }
 
     fun select(id: Long) {
         activeId = id
+    }
+
+    /** 回新标签页：清掉地址、标题和错误态，起始页那块才露得出来 */
+    fun goHome() {
+        val tab = active() ?: newTab(null, activate = true)
+        tab.media = emptyList()
+        tab.error = null
+        tab.errorCode = 0
+        tab.title = ""
+        tab.url = ""
+        tab.web.loadUrl(HOME_URL)
     }
 
     /** 地址栏提交：可能是网址，也可能是搜索词 */
@@ -120,22 +138,19 @@ class TabsController(
     }
 
     fun reload(tab: Tab) {
-        if (tab.error != null) {
-            tab.error = null
-            tab.web.reload()
-        } else if (tab.blank) {
-            // 空白页不需要刷新
-        } else {
-            tab.web.reload()
-        }
+        if (tab.blank) return // 起始页没有可刷新的内容
+        tab.error = null
+        tab.errorCode = 0
+        tab.web.reload()
     }
 
     /** 桌面版 / 手机版 UA 切换后，所有标签同步生效 */
     fun applyUserAgent() {
         val desktop = store.desktopUa.value
+        // 关掉桌面版必须回落到系统默认 UA，给 null 不保证 WebView 会自己还原
+        val mobile = WebSettings.getDefaultUserAgent(ctx)
         tabs.forEach { tab ->
-            val s = tab.web.settings
-            s.userAgentString = if (desktop) DESKTOP_UA else null
+            tab.web.settings.userAgentString = if (desktop) DESKTOP_UA else mobile
             tab.web.reload()
         }
     }
@@ -145,32 +160,40 @@ class TabsController(
         tabs.forEach { it.web.settings.textZoom = percent }
     }
 
+    /** 网页底色：深色网页（含强制深色）配深底，免得页面还没画就闪一圈白 */
+    private fun pageBackdrop(): Int =
+        if (C.light && !store.forceDark.value) android.graphics.Color.WHITE
+        else android.graphics.Color.parseColor("#08080A")
+
     /** 网页底色跟主题走：浅色模式下别留一圈黑边 */
     fun applyPageTheme() {
-        val color = if (C.light) android.graphics.Color.WHITE else android.graphics.Color.parseColor("#08080A")
+        val color = pageBackdrop()
         tabs.forEach { it.web.setBackgroundColor(color) }
     }
 
+    /** 强制深色只认开关本身，界面是浅色主题也照开 */
+    private fun setDarkMode(web: WebView, on: Boolean) {
+        val s = web.settings
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+            WebSettingsCompat.setAlgorithmicDarkeningAllowed(s, on)
+        } else if (WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK)) {
+            WebSettingsCompat.setForceDark(
+                s,
+                if (on) WebSettingsCompat.FORCE_DARK_ON else WebSettingsCompat.FORCE_DARK_OFF,
+            )
+        }
+    }
+
     fun applyDarkMode() {
-        // 浅色模式下不强制反色，否则页面一片发灰，跟界面互相打架
-        val on = store.forceDark.value && !C.light
+        val on = store.forceDark.value
         tabs.forEach { tab ->
-            val s = tab.web.settings
-            if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
-                WebSettingsCompat.setAlgorithmicDarkeningAllowed(s, on)
-            } else if (WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK)) {
-                WebSettingsCompat.setForceDark(
-                    s,
-                    if (on) WebSettingsCompat.FORCE_DARK_ON else WebSettingsCompat.FORCE_DARK_OFF,
-                )
-            }
+            setDarkMode(tab.web, on)
             tab.web.reload()
         }
     }
 
     /** 只清缓存，不动 Cookie 和登录态 */
     fun clearCacheOnly() {
-        WebView(ctx).clearCache(true)
         tabs.forEach { it.web.clearCache(true) }
         runCatching { ctx.cacheDir.deleteRecursively() }
     }
@@ -179,7 +202,7 @@ class TabsController(
     fun closeAll() {
         tabs.toList().forEach { tab ->
             tab.web.stopLoading()
-            tab.web.loadUrl("about:blank")
+            tab.web.loadUrl(HOME_URL)
             tab.web.destroy()
         }
         tabs.clear()
@@ -189,9 +212,12 @@ class TabsController(
     fun clearBrowsingData() {
         CookieManager.getInstance().removeAllCookies(null)
         CookieManager.getInstance().flush()
-        WebView(ctx).clearCache(true)
-        WebView(ctx).clearHistory()
-        tabs.forEach { it.web.clearCache(true) }
+        // 不另建临时 WebView：那玩意儿没人 destroy，且历史是各实例自己的
+        tabs.forEach { tab ->
+            tab.web.clearCache(true)
+            tab.web.clearHistory()
+        }
+        runCatching { ctx.cacheDir.deleteRecursively() }
     }
 
     // ---------------- 内部 ----------------
@@ -216,16 +242,9 @@ class TabsController(
             javaScriptCanOpenWindowsAutomatically = true
             if (store.desktopUa.value) userAgentString = DESKTOP_UA
             textZoom = store.pageZoom.value
-            if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
-                WebSettingsCompat.setAlgorithmicDarkeningAllowed(this, store.forceDark.value && !C.light)
-            } else if (WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK)) {
-                WebSettingsCompat.setForceDark(
-                    this,
-                    if (store.forceDark.value && !C.light) WebSettingsCompat.FORCE_DARK_ON else WebSettingsCompat.FORCE_DARK_OFF,
-                )
-            }
         }
-        web.setBackgroundColor(if (C.light) android.graphics.Color.WHITE else android.graphics.Color.parseColor("#08080A"))
+        setDarkMode(web, store.forceDark.value)
+        web.setBackgroundColor(pageBackdrop())
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
         web.setDownloadListener(downloadListener)
@@ -279,6 +298,7 @@ class TabsController(
                     ctx.startActivity(Intent(Intent.ACTION_VIEW, request.url))
                     true
                 } catch (e: Exception) {
+                    logW("打开外部链接", e)
                     Toast.makeText(ctx, "没有能打开这种链接的应用", Toast.LENGTH_SHORT).show()
                     true
                 }
@@ -289,7 +309,8 @@ class TabsController(
                 request: WebResourceRequest,
             ): android.webkit.WebResourceResponse? {
                 val u = request.url.toString()
-                if (isMediaUrl(u)) tab.addMedia(listOf(u))
+                // 这个回调跑在 WebView 的 IO 线程上，写 Compose 状态必须回主线程
+                if (isMediaUrl(u)) view.post { tab.addMedia(listOf(u)) }
                 return null
             }
 
@@ -352,9 +373,9 @@ class TabsController(
                 isUserGesture: Boolean,
                 resultMsg: android.os.Message,
             ): Boolean {
-                // target=_blank 之类：开新标签，把新 WebView 交给系统去加载
-                val newTab = newTab(null, activate = true)
+                // target=_blank 之类：先拿到 transport 再建标签，取不到就不留野标签
                 val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
+                val newTab = newTab(null, activate = true)
                 transport.webView = newTab.web
                 resultMsg.sendToTarget()
                 return true
@@ -367,29 +388,29 @@ class TabsController(
         }
     }
 
+    /**
+     * 网页发起的下载：规则跟播放器里的「下载这个视频」共用 enqueueDownload，
+     * 只是把页面自己的 UA / Content-Disposition 带过去，站点防盗链才认。
+     */
     private val downloadListener = DownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
         if (url.startsWith("blob:") || url.startsWith("data:")) {
             Toast.makeText(ctx, "这类内嵌下载暂不支持，可长按链接复制到别处", Toast.LENGTH_LONG).show()
             return@DownloadListener
         }
-        try {
-            val name = URLUtil.guessFileName(url, contentDisposition, mimeType)
-            val request = DownloadManager.Request(Uri.parse(url))
-                .setMimeType(mimeType)
-                .addRequestHeader("User-Agent", userAgent)
-                .addRequestHeader("Cookie", CookieManager.getInstance().getCookie(url).orEmpty())
-                .setTitle(name)
-                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                .setDestinationInExternalPublicDir(
-                    Environment.DIRECTORY_DOWNLOADS,
-                    "${store.downloadDir.value.ifBlank { "HIMI" }}/$name",
-                )
-            val dm = ctx.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-            dm.enqueue(request)
-            Toast.makeText(ctx, "开始下载：$name", Toast.LENGTH_SHORT).show()
-        } catch (e: Exception) {
-            Toast.makeText(ctx, "下载失败：${e.message}", Toast.LENGTH_LONG).show()
-        }
+        val id = enqueueDownload(
+            ctx,
+            url,
+            store.downloadDir.value,
+            mime = mimeType,
+            userAgent = userAgent,
+            contentDisposition = contentDisposition,
+        )
+        Toast.makeText(
+            ctx,
+            if (id != null) "开始下载：${URLUtil.guessFileName(url, contentDisposition, mimeType)}"
+            else "下载失败：这个地址下不了",
+            Toast.LENGTH_SHORT,
+        ).show()
     }
 }
 
@@ -406,8 +427,11 @@ fun normalizeInput(raw: String, engine: SearchEngine): String {
 
     val hasSpace = input.any { it.isWhitespace() }
     val hostPart = input.substringBefore('/').substringBefore('?').substringBefore(':')
+    // 认域名要求带字母顶级域，别把「1.5+2」这种算式当主机名
     val looksHost = !hasSpace && (
-        input.contains('.') || hostPart == "localhost" || Regex("^\\d{1,3}(\\.\\d{1,3}){3}$").matches(hostPart)
+        hostPart == "localhost" ||
+            Regex("^\\d{1,3}(\\.\\d{1,3}){3}$").matches(hostPart) ||
+            Regex("^([a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?\\.)+[a-zA-Z]{2,}$").matches(hostPart)
         )
     if (!looksHost) {
         return engine.template.format(URLEncoder.encode(input, "UTF-8"))

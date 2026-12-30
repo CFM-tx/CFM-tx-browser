@@ -123,7 +123,7 @@ fun SettingsScreen(
             2 -> LookPage(onBack = { page = 0 })
             3 -> DownloadPage(onBack = { page = 0 }, onOpenDownloads = onOpenDownloads)
             4 -> VideoPage(onBack = { page = 0 })
-            5 -> PrivacyPage(onBack = { page = 0 }, onOpenData = onOpenData, onOpenHome = onOpenHome)
+            5 -> PrivacyPage(onBack = { page = 0 }, onOpenData = onOpenData)
             6 -> AiPage(onBack = { page = 0 })
             7 -> AboutPage(onBack = { page = 0 }, onCheckUpdate = onCheckUpdate, onOpenDev = onOpenDev)
             else -> SettingsHub(
@@ -173,7 +173,7 @@ private fun SettingsHub(
         QGroup {
             QRow(Icons.Outlined.Search, "搜索与浏览", value = store.engine.value.label) { onPage(1) }
             QDivider()
-            QRow(Icons.Outlined.Palette, "显示与样式", value = "${store.pageZoom.value}%") { onPage(2) }
+            QRow(Icons.Outlined.Palette, "显示与样式") { onPage(2) }
             QDivider()
             QRow(Icons.Outlined.Download, "下载", value = store.downloadDir.value) { onPage(3) }
             QDivider()
@@ -253,7 +253,7 @@ private fun SearchPage(onBack: () -> Unit) {
                 ctx.browserApp.tabs.applyUserAgent()
             }
             QDivider()
-            QSwitchRow("网页强制深色", "让亮色网页跟着夜间模式变暗", checked = store.forceDark.value) {
+            QSwitchRow("网页强制深色", "亮色网页按算法反色，跟界面明暗无关", checked = store.forceDark.value) {
                 store.setForceDark(it)
                 ctx.browserApp.tabs.applyDarkMode()
             }
@@ -263,7 +263,7 @@ private fun SearchPage(onBack: () -> Unit) {
                 title = "页面缩放",
                 value = "${store.pageZoom.value}%",
             ) {
-                val steps = listOf(85, 100, 115, 130)
+                val steps = listOf(75, 100, 125, 150, 200)
                 val next = steps[(steps.indexOf(store.pageZoom.value).takeIf { it >= 0 }?.plus(1) ?: 0) % steps.size]
                 store.setPageZoom(next)
                 ctx.browserApp.tabs.applyZoom(next)
@@ -285,11 +285,6 @@ private fun LookPage(onBack: () -> Unit) {
                 val next = (store.themeMode.value + 1) % 3
                 store.setThemeMode(next)
                 ctx.browserApp.applyTheme()
-            }
-            QDivider()
-            QSwitchRow("网页强制深色", "让亮色网页跟着夜间模式变暗", checked = store.forceDark.value) {
-                store.setForceDark(it)
-                ctx.browserApp.tabs.applyDarkMode()
             }
         }
         QSection("触感")
@@ -364,12 +359,10 @@ private fun VideoPage(onBack: () -> Unit) {
 // ---------------- 隐私与安全 ----------------
 
 @Composable
-private fun PrivacyPage(onBack: () -> Unit, onOpenData: () -> Unit, onOpenHome: () -> Unit) {
+private fun PrivacyPage(onBack: () -> Unit, onOpenData: () -> Unit) {
     QPage(title = "隐私与安全", onBack = onBack) {
         QGroup {
             QRow(null, "删除浏览数据", "历史记录 · Cookie · 缓存 · 标签页") { onOpenData() }
-            QDivider()
-            QRow(null, "无痕浏览说明", "无痕标签页不记历史，关掉即清") { onOpenHome() }
         }
         QSection("权限")
         Text(
@@ -561,9 +554,9 @@ private fun AboutPage(onBack: () -> Unit, onCheckUpdate: () -> Unit, onOpenDev: 
 
         QSection("内核")
         QGroup {
-            QRow(null, "内核版本", value = WebSettings.getDefaultUserAgent(ctx).substringAfter("AppleWebKit/").take(24), arrow = false) {}
+            QRow(null, "内核版本", value = WebSettings.getDefaultUserAgent(ctx).substringAfter("AppleWebKit/").take(24), arrow = false, static = true)
             QDivider()
-            QRow(null, "渲染引擎", value = "System WebView", arrow = false) {}
+            QRow(null, "渲染引擎", value = "System WebView", arrow = false, static = true)
         }
 
         QSection("开发者")

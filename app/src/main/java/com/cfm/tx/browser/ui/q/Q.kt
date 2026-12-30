@@ -147,9 +147,11 @@ fun QRow(
     arrow: Boolean = true,
     enabled: Boolean = true,
     tint: Color = C.text,
-    onClick: () -> Unit,
+    /** 只展示信息、点了不该有任何反应的行走这里，避免做成没结果的死入口 */
+    static: Boolean = false,
+    onClick: () -> Unit = {},
 ) {
-    QPressable(enabled = enabled, onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+    val body: @Composable () -> Unit = {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 20.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -189,6 +191,8 @@ fun QRow(
             }
         }
     }
+    if (static) Box(Modifier.fillMaxWidth()) { body() }
+    else QPressable(enabled = enabled, onClick = onClick, modifier = Modifier.fillMaxWidth()) { body() }
 }
 
 @Composable

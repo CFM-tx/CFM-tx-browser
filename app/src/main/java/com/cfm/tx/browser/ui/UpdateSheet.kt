@@ -27,6 +27,7 @@ import com.cfm.tx.browser.ui.theme.C
 import com.cfm.tx.browser.ui.theme.T
 import kotlinx.coroutines.launch
 import java.io.File
+import com.cfm.tx.browser.logW
 
 /** 更新面板：版本说明 + 下载进度 + 交给系统安装器 */
 @Composable
@@ -117,6 +118,7 @@ fun UpdateSheet(info: UpdateInfo, currentVersion: String, onDismiss: () -> Unit)
                             }
                             apk = file
                         } catch (e: Exception) {
+                            logW("更新下载", e)
                             error = e.message ?: "下载失败"
                         } finally {
                             downloading = false

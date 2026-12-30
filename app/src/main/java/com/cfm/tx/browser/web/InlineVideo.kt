@@ -4,6 +4,7 @@ import android.webkit.WebView
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.json.JSONObject
 import kotlin.coroutines.resume
+import com.cfm.tx.browser.logW
 
 /**
  * 页面内视频接管：很多站点（尤其用 blob/MSE 的播放器）给不出可下载直链，
@@ -92,6 +93,7 @@ private suspend fun WebView.eval(script: String): String = suspendCancellableCor
             if (cont.isActive) cont.resume(text)
         }
     } catch (e: Exception) {
+        logW("网页视频接管", e)
         if (cont.isActive) cont.resume("")
     }
 }

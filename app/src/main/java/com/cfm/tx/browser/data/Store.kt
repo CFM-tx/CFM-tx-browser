@@ -1,9 +1,11 @@
 package com.cfm.tx.browser.data
 
 import android.content.Context
+import android.content.res.Configuration
 import androidx.compose.runtime.mutableStateOf
 import org.json.JSONArray
 import org.json.JSONObject
+import com.cfm.tx.browser.logW
 
 data class LinkItem(val title: String, val url: String, val time: Long = 0L)
 
@@ -18,6 +20,11 @@ enum class SearchEngine(val id: String, val label: String, val template: String)
     }
 }
 
+/** 系统当前是不是深色：Store 建得比 applyTheme 早，这里自己判断一次 */
+private fun isNightUi(ctx: Context): Boolean =
+    (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+        Configuration.UI_MODE_NIGHT_YES
+
 /** 收藏、历史、偏好：全部落在 SharedPreferences，可用状态供 Compose 直接读 */
 class Store(ctx: Context) {
 
@@ -25,7 +32,11 @@ class Store(ctx: Context) {
 
     val engine = mutableStateOf(SearchEngine.of(sp.getString("engine", SearchEngine.BING.id)))
     val desktopUa = mutableStateOf(sp.getBoolean("desktop_ua", false))
-    val forceDark = mutableStateOf(sp.getBoolean("force_dark", true))
+    /**
+     * 网页强制深色：独立开关，跟界面明暗无关。
+     * 没存过就按系统明暗给个默认，浅色系统一装上不会被反成黑页。
+     */
+    val forceDark = mutableStateOf(sp.getBoolean("force_dark", isNightUi(ctx)))
     val bookmarks = mutableStateOf(read("bookmarks"))
     val history = mutableStateOf(read("history"))
     val shortcuts = mutableStateOf(loadShortcuts())
@@ -223,6 +234,7 @@ class Store(ctx: Context) {
             if (u.isBlank()) null else LinkItem(o.optString("t"), u, o.optLong("ts"))
         }
     } catch (e: Exception) {
+        logW("读取本地数据 $key", e)
         emptyList()
     }
 
