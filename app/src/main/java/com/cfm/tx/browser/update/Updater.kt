@@ -53,6 +53,9 @@ object Updater {
     /** Git 仓库里的清单（走 raw，匿名可读） */
     const val GIT_FEED = "https://raw.githubusercontent.com/CFM-tx/CFM-tx-browser/main/release/latest.json"
 
+    /** raw 偶尔抽风时的镜像，同仓库同文件 */
+    const val GIT_MIRROR = "https://cdn.jsdelivr.net/gh/CFM-tx/CFM-tx-browser@main/release/latest.json"
+
     private val base = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
@@ -68,8 +71,8 @@ object Updater {
         val channel = UpdateChannel.of(mode)
         val order = when (channel) {
             UpdateChannel.LAN -> listOf(LAN_FEED to "局域网")
-            UpdateChannel.GIT -> listOf(GIT_FEED to "Git")
-            UpdateChannel.AUTO -> listOf(LAN_FEED to "局域网", GIT_FEED to "Git")
+            UpdateChannel.GIT -> listOf(GIT_FEED to "Git", GIT_MIRROR to "Git 镜像")
+            UpdateChannel.AUTO -> listOf(LAN_FEED to "局域网", GIT_FEED to "Git", GIT_MIRROR to "Git 镜像")
         }
         var best: UpdateInfo? = null
         val errors = mutableListOf<String>()
