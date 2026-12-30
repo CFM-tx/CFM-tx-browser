@@ -150,9 +150,12 @@ fun BrowserScreen() {
     }
 
     LaunchedEffect(Unit) {
-        runCatching { com.cfm.tx.browser.update.Updater.check() }.onSuccess { info ->
-            if (info.versionCode > com.cfm.tx.browser.BuildConfig.VERSION_CODE) update = info
-        }
+        runCatching {
+            com.cfm.tx.browser.update.Updater.check(
+                store.updateSource.value,
+                com.cfm.tx.browser.BuildConfig.VERSION_CODE,
+            )
+        }.onSuccess { info -> if (info != null) update = info }
     }
 
     // 长按网页：链接 / 图片
@@ -821,9 +824,14 @@ fun BrowserScreen() {
                 onCheckUpdate = {
                     showSettings = false
                     scope.launch {
-                        runCatching { com.cfm.tx.browser.update.Updater.check() }
+                        runCatching {
+                            com.cfm.tx.browser.update.Updater.check(
+                                store.updateSource.value,
+                                com.cfm.tx.browser.BuildConfig.VERSION_CODE,
+                            )
+                        }
                             .onSuccess { info ->
-                                if (info.versionCode > com.cfm.tx.browser.BuildConfig.VERSION_CODE) {
+                                if (info != null) {
                                     update = info
                                 } else {
                                     update = null

@@ -24,24 +24,77 @@ data class UpdateInfo(
     val sha256: String,
     val notes: String,
     val changelog: List<ChangeGroup>,
+    /** 这份清单从哪个渠道拿到的：局域网 / Git */
+    val channel: String = "",
 )
 
+/** 更新渠道：0 自动（先局域网后 Git）/ 1 只走局域网端口 / 2 只走 Git 仓库 */
+enum class UpdateChannel(val id: Int, val label: String, val desc: String) {
+    AUTO(0, "自动", "先问家里的 NAS，连不上再问 Git"),
+    LAN(1, "局域网", "只走 NAS 的 8099 端口，最快"),
+    GIT(2, "Git", "只走 GitHub 上的 release 清单，出门在外用");
+
+    companion object {
+        fun of(id: Int): UpdateChannel = entries.firstOrNull { it.id == id } ?: AUTO
+    }
+}
+
 /**
- * 自建更新源：NAS 上的静态 latest.json（不是应用商店，也不走任何第三方后台）。
- * 只做三件事：拉清单、下包、校验 sha256 后交给系统安装器。
+ * 双通道更新：同一份 latest.json 放在两处——
+ * 1) 家里 NAS 的静态端口（局域网，快，不占公网流量）
+ * 2) Git 仓库的 release/ 目录（公网 raw，出门也能更）
+ * 两边格式完全一致、都校验 sha256，谁版本高就用谁；APK 地址各写绝对 URL。
  */
 object Updater {
 
-    const val FEED = "http://192.168.1.213:8099/browser/latest.json"
+    /** NAS 上的静态服务 */
+    const val LAN_FEED = "http://192.168.1.213:8099/browser/latest.json"
 
-    private val client = OkHttpClient.Builder()
+    /** Git 仓库里的清单（走 raw，匿名可读） */
+    const val GIT_FEED = "https://raw.githubusercontent.com/CFM-tx/CFM-tx-browser/main/release/latest.json"
+
+    private val base = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .build()
 
-    suspend fun check(): UpdateInfo = withContext(Dispatchers.IO) {
-        val req = Request.Builder().url(FEED).header("Cache-Control", "no-cache").build()
-        client.newCall(req).execute().use { resp ->
+    private fun quick() = base.newBuilder().callTimeout(5, TimeUnit.SECONDS).build()
+
+    /**
+     * 按渠道取清单。返回 null 表示「已经是最高版本」；
+     * 抛异常表示所尝试的渠道全都拿不到清单。
+     */
+    suspend fun check(mode: Int, currentCode: Int): UpdateInfo? = withContext(Dispatchers.IO) {
+        val channel = UpdateChannel.of(mode)
+        val order = when (channel) {
+            UpdateChannel.LAN -> listOf(LAN_FEED to "局域网")
+            UpdateChannel.GIT -> listOf(GIT_FEED to "Git")
+            UpdateChannel.AUTO -> listOf(LAN_FEED to "局域网", GIT_FEED to "Git")
+        }
+        var best: UpdateInfo? = null
+        val errors = mutableListOf<String>()
+        for ((feed, label) in order) {
+            val info = try {
+                read(feed, label)
+            } catch (e: Exception) {
+                errors.add("$label：${e.message ?: "连不上"}")
+                continue
+            }
+            if (info.versionCode > currentCode && (best == null || info.versionCode > best.versionCode)) {
+                best = info
+            }
+            // 局域网已经有更高的包，就不用再去公网问一遍
+            if (best != null && channel == UpdateChannel.AUTO) break
+        }
+        if (best == null && errors.size == order.size) {
+            error(errors.joinToString("；"))
+        }
+        best
+    }
+
+    private fun read(url: String, label: String): UpdateInfo {
+        val req = Request.Builder().url(url).header("Cache-Control", "no-cache").build()
+        quick().newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) error("更新源返回 ${resp.code}")
             val body = resp.body?.string().orEmpty()
             val obj = JSONObject(body)
@@ -53,7 +106,7 @@ object Updater {
                 }
                 groups.add(ChangeGroup(g.optString("title"), items))
             }
-            UpdateInfo(
+            return UpdateInfo(
                 versionName = obj.optString("versionName"),
                 versionCode = obj.optInt("versionCode"),
                 apkUrl = obj.optString("apkUrl"),
@@ -61,6 +114,7 @@ object Updater {
                 sha256 = obj.optString("sha256"),
                 notes = obj.optString("notes"),
                 changelog = groups,
+                channel = label,
             )
         }
     }
@@ -75,7 +129,7 @@ object Updater {
         if (target.exists() && target.length() == info.size && sha256(target) == info.sha256) return@withContext target
 
         val req = Request.Builder().url(info.apkUrl).build()
-        client.newCall(req).execute().use { resp ->
+        base.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) error("下载失败：HTTP ${resp.code}")
             val total = resp.body?.contentLength()?.takeIf { it > 0 } ?: info.size
             resp.body?.byteStream()?.use { input ->

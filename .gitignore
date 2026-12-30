@@ -17,3 +17,6 @@ build/
 release/
 *.apk
 *.log
+
+# 发布通道：release/ 里的 APK 要进仓库（公网更新用）
+!release/*.apk

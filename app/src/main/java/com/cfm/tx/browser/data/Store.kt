@@ -39,6 +39,14 @@ class Store(ctx: Context) {
     /** 页面默认缩放百分比：只缩放文字，不改布局 */
     val pageZoom = mutableStateOf(sp.getInt("page_zoom", 100))
 
+    /** 更新渠道：0 自动 / 1 局域网端口 / 2 Git 仓库 */
+    val updateSource = mutableStateOf(sp.getInt("update_source", 0))
+
+    fun setUpdateSource(id: Int) {
+        updateSource.value = id
+        sp.edit().putInt("update_source", id).apply()
+    }
+
     fun setDownloadDir(name: String) {
         val clean = name.trim().trim('/', '\\').replace("..", "").ifBlank { "HIMI" }
         downloadDir.value = clean

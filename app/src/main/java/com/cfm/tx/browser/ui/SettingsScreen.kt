@@ -33,6 +33,7 @@ import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Update
 import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -366,6 +367,39 @@ fun SettingsScreen(onBack: () -> Unit, onCheckUpdate: () -> Unit = {}) {
                 }
             }
 
+            // 更新
+            Spacer(Modifier.height(14.dp))
+            SectionCard(
+                id = "update",
+                title = "更新",
+                note = "局域网端口 · Git 仓库",
+                icon = Icons.Outlined.Update,
+                open = "update" in openSections,
+                onToggle = { toggleSection("update") },
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    Text("更新来源", style = T.body)
+                    Spacer(Modifier.height(8.dp))
+                    val channels = com.cfm.tx.browser.update.UpdateChannel.entries
+                    Segment(
+                        items = channels.map { it.label },
+                        selected = channels.indexOf(com.cfm.tx.browser.update.UpdateChannel.of(store.updateSource.value)),
+                        onSelect = { store.setUpdateSource(channels[it].id) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        com.cfm.tx.browser.update.UpdateChannel.of(store.updateSource.value).desc,
+                        style = T.foot,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    KeyValueRow("局域网", "192.168.1.213:8099")
+                    KeyValueRow("Git", "raw.githubusercontent.com")
+                    Spacer(Modifier.height(12.dp))
+                    GhostButton("检查更新", icon = Icons.Outlined.Update, onClick = onCheckUpdate)
+                }
+            }
+
             // 关于
             SectionCard(
                 id = "about",
@@ -392,8 +426,11 @@ fun SettingsScreen(onBack: () -> Unit, onCheckUpdate: () -> Unit = {}) {
                         "内核由系统的 Android System WebView 提供，跟着系统和商店更新。站点提示“浏览器不受支持”多半是内核版本旧，去应用商店更新 Android System WebView 即可。",
                         style = T.foot.copy(lineHeight = 17.sp),
                     )
-                    Spacer(Modifier.height(12.dp))
-                    GhostButton("检查更新", onClick = onCheckUpdate)
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "更新有两条路：局域网走 NAS 的 8099 端口，Git 走仓库 release/ 目录（公网可读）。两条路清单格式一致，都校验 sha256。",
+                        style = T.foot.copy(lineHeight = 17.sp),
+                    )
                 }
             }
             Spacer(Modifier.height(30.dp))
