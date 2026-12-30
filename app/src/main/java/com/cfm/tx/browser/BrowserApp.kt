@@ -32,6 +32,7 @@ class BrowserApp : Application() {
             2 -> true
             else -> !systemNight
         }
+        tabs.applyPageTheme()
     }
 
     private fun isSystemNight(): Boolean =

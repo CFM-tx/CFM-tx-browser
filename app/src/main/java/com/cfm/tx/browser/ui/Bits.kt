@@ -114,7 +114,7 @@ fun PrimaryButton(
             Icon(icon, null, tint = C.text, modifier = Modifier.size(17.dp))
             Spacer(Modifier.width(7.dp))
         }
-        Text(text, style = T.h3.copy(color = C.text), maxLines = 1)
+        Text(text, style = T.h3.copy(color = Color.White), maxLines = 1)
     }
 }
 

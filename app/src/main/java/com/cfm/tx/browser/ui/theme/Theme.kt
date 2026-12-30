@@ -24,6 +24,9 @@ object C {
     val stroke: Color get() = if (light) Color(0x1F000000) else Color(0x1AFFFFFF)
     val strokeStrong: Color get() = if (light) Color(0x33000000) else Color(0x33FFFFFF)
 
+    /** 浮层遮罩：浅色下用浅一点的暗罩，否则整屏发黑 */
+    val scrim: Color get() = if (light) Color(0x40000000) else Color(0x99000000)
+
     /** 浮层（菜单/面板）在浅色下需要更实的底，否则网页文字会透上来 */
     val sheet: Color get() = if (light) Color(0xFFFBFBFD) else Color(0xF0121216)
 

@@ -81,6 +81,8 @@ import com.cfm.tx.browser.ui.theme.T
 import com.cfm.tx.browser.web.Tab
 import com.cfm.tx.browser.player.VideoPlayerScreen
 import com.cfm.tx.browser.web.pageText
+import com.cfm.tx.browser.web.promoteVideo
+import com.cfm.tx.browser.web.restoreVideo
 import com.cfm.tx.browser.web.normalizeInput
 import kotlinx.coroutines.launch
 
@@ -100,6 +102,7 @@ fun BrowserScreen() {
     var libraryTab by remember { mutableStateOf(-1) }   // -1 关闭，0 书签，1 历史
     var showAi by remember { mutableStateOf(false) }
     var showMedia by remember { mutableStateOf(false) }
+    var webFull by remember { mutableStateOf(false) }
     var showDownloads by remember { mutableStateOf(false) }
     var playing by remember { mutableStateOf<Pair<String, String>?>(null) }   // 直链 to 标题
     var reader by remember { mutableStateOf<Pair<String, String>?>(null) }    // 标题 to 正文
@@ -138,6 +141,9 @@ fun BrowserScreen() {
 
     BackHandler {
         when {
+            webFull -> {
+                webFull = false
+            }
             playing != null -> playing = null
             reader != null -> reader = null
             showDownloads -> showDownloads = false
@@ -153,11 +159,31 @@ fun BrowserScreen() {
         }
     }
 
-    Box(Modifier.fillMaxSize().background(C.bg)) {
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
+    val act = ctx as? android.app.Activity
+
+    LaunchedEffect(webFull) {
+        val ctrl = act?.let { androidx.core.view.WindowCompat.getInsetsController(it.window, it.window.decorView) }
+        if (webFull) {
+            ctrl?.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            ctrl?.systemBarsBehavior =
+                androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            act?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        } else {
+            ctrl?.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            act?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+    }
+
+    Box(Modifier.fillMaxSize().background(if (webFull) Color.Black else C.bg)) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .then(if (webFull) Modifier else Modifier.statusBarsPadding().navigationBarsPadding())
+                .imePadding(),
+        ) {
 
             // ---------- 地址栏 ----------
-            Row(
+            if (!webFull) Row(
                 Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -225,7 +251,7 @@ fun BrowserScreen() {
             }
 
             // 进度条
-            Box(Modifier.fillMaxWidth().height(2.dp).background(C.glassSoft)) {
+            if (!webFull) Box(Modifier.fillMaxWidth().height(2.dp).background(C.glassSoft)) {
                 val p = active?.progress ?: 0
                 if (active?.loading == true) {
                     Box(
@@ -288,7 +314,7 @@ fun BrowserScreen() {
             }
 
             // ---------- 底部操作栏 ----------
-            Row(
+            if (!webFull) Row(
                 Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -490,6 +516,22 @@ fun BrowserScreen() {
         if (showMedia) {
             Sheet(onDismiss = { showMedia = false }) {
                 val list = controller.active()?.media.orEmpty()
+                val tab = controller.active()
+                MenuRow(Icons.Outlined.DesktopWindows, "网页内全屏（用站点自己的播放器）") {
+                    showMedia = false
+                    val w = tab?.web
+                    if (w == null) {
+                        tip = "当前没有打开的页面"
+                    } else {
+                        scope.launch {
+                            if (w.promoteVideo()) {
+                                webFull = true
+                            } else {
+                                tip = "这一页没有可接管的视频，换个页面或直接点站点自己的播放键"
+                            }
+                        }
+                    }
+                }
                 if (list.isEmpty()) {
                     Text("这一页还没嗅到视频直链，等页面里的播放器加载一下再看。", style = T.sub.copy(color = C.text3), modifier = Modifier.padding(16.dp))
                 }
@@ -499,6 +541,17 @@ fun BrowserScreen() {
                         showMedia = false
                     }
                 }
+            }
+        }
+
+        if (webFull) {
+            controller.active()?.web?.let { w ->
+                WebVideoOverlay(web = w, onExit = {
+                    scope.launch {
+                        w.restoreVideo()
+                        webFull = false
+                    }
+                })
             }
         }
 
@@ -569,7 +622,7 @@ fun Sheet(onDismiss: () -> Unit, content: @Composable () -> Unit) {
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color(0x99000000))
+            .background(C.scrim)
             .press(onClick = onDismiss),
     ) {
         Column(
@@ -642,7 +695,7 @@ private fun TabsSheet(
     onNew: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    Box(Modifier.fillMaxSize().background(Color(0x99000000)).press(onClick = onDismiss)) {
+    Box(Modifier.fillMaxSize().background(C.scrim).press(onClick = onDismiss)) {
         Column(
             Modifier
                 .align(Alignment.BottomCenter)

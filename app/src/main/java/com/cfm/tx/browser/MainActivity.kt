@@ -18,7 +18,25 @@ class MainActivity : ComponentActivity() {
         setContent {
             // 读一下状态，主题切换时整棵树重组
             com.cfm.tx.browser.ui.theme.C.light
-            androidx.compose.material3.MaterialTheme {
+            val light = com.cfm.tx.browser.ui.theme.C.light
+            val scheme = if (light) {
+                androidx.compose.material3.lightColorScheme(
+                    primary = androidx.compose.ui.graphics.Color(0xFF0A84FF),
+                    background = androidx.compose.ui.graphics.Color(0xFFF4F4F7),
+                    surface = androidx.compose.ui.graphics.Color(0xFFFBFBFD),
+                    onBackground = androidx.compose.ui.graphics.Color(0xFF141416),
+                    onSurface = androidx.compose.ui.graphics.Color(0xFF141416),
+                )
+            } else {
+                androidx.compose.material3.darkColorScheme(
+                    primary = androidx.compose.ui.graphics.Color(0xFF0A84FF),
+                    background = androidx.compose.ui.graphics.Color(0xFF08080A),
+                    surface = androidx.compose.ui.graphics.Color(0xFF121216),
+                    onBackground = androidx.compose.ui.graphics.Color(0xFFF5F6F8),
+                    onSurface = androidx.compose.ui.graphics.Color(0xFFF5F6F8),
+                )
+            }
+            androidx.compose.material3.MaterialTheme(colorScheme = scheme) {
                 BrowserScreen()
             }
         }

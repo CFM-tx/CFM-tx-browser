@@ -26,6 +26,7 @@ import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
 import com.cfm.tx.browser.data.SearchEngine
 import com.cfm.tx.browser.data.Store
+import com.cfm.tx.browser.ui.theme.C
 import java.net.URLEncoder
 
 private const val DESKTOP_UA =
@@ -126,8 +127,15 @@ class TabsController(
         }
     }
 
+    /** 网页底色跟主题走：浅色模式下别留一圈黑边 */
+    fun applyPageTheme() {
+        val color = if (C.light) android.graphics.Color.WHITE else android.graphics.Color.parseColor("#08080A")
+        tabs.forEach { it.web.setBackgroundColor(color) }
+    }
+
     fun applyDarkMode() {
-        val on = store.forceDark.value
+        // 浅色模式下不强制反色，否则页面一片发灰，跟界面互相打架
+        val on = store.forceDark.value && !C.light
         tabs.forEach { tab ->
             val s = tab.web.settings
             if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
@@ -172,15 +180,15 @@ class TabsController(
             javaScriptCanOpenWindowsAutomatically = true
             if (store.desktopUa.value) userAgentString = DESKTOP_UA
             if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
-                WebSettingsCompat.setAlgorithmicDarkeningAllowed(this, store.forceDark.value)
+                WebSettingsCompat.setAlgorithmicDarkeningAllowed(this, store.forceDark.value && !C.light)
             } else if (WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK)) {
                 WebSettingsCompat.setForceDark(
                     this,
-                    if (store.forceDark.value) WebSettingsCompat.FORCE_DARK_ON else WebSettingsCompat.FORCE_DARK_OFF,
+                    if (store.forceDark.value && !C.light) WebSettingsCompat.FORCE_DARK_ON else WebSettingsCompat.FORCE_DARK_OFF,
                 )
             }
         }
-        web.setBackgroundColor(android.graphics.Color.parseColor("#08080A"))
+        web.setBackgroundColor(if (C.light) android.graphics.Color.WHITE else android.graphics.Color.parseColor("#08080A"))
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
         web.setDownloadListener(downloadListener)

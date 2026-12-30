@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.CropFree
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.ScreenRotation
@@ -43,7 +44,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import android.webkit.CookieManager
+import android.webkit.WebSettings
 import androidx.media3.common.MediaItem
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
@@ -68,11 +74,52 @@ fun VideoPlayerScreen(url: String, title: String, onBack: () -> Unit) {
     val ctx = LocalContext.current
     val activity = ctx as? android.app.Activity
 
+    // 直链多半要求带 Referer/UA/Cookie：缺一样就会被站点当成盗链
+    val httpFactory = remember(url) {
+        val headers = HashMap<String, String>()
+        val cookie = CookieManager.getInstance().getCookie(url)
+        if (!cookie.isNullOrBlank()) headers["Cookie"] = cookie
+        runCatching {
+            val u = android.net.Uri.parse(url)
+            headers["Referer"] = "${u.scheme}://${u.host}/"
+            headers["Origin"] = "${u.scheme}://${u.host}"
+        }
+        DefaultHttpDataSource.Factory()
+            .setUserAgent(WebSettings.getDefaultUserAgent(ctx))
+            .setDefaultRequestProperties(headers)
+            .setAllowCrossProtocolRedirects(true)
+    }
+
     val player = remember(url) {
-        ExoPlayer.Builder(ctx).build().apply {
-            setMediaItem(MediaItem.fromUri(url))
-            prepare()
-            playWhenReady = true
+        val mediaSourceFactory = DefaultMediaSourceFactory(
+            DefaultDataSource.Factory(ctx, httpFactory),
+        )
+        ExoPlayer.Builder(ctx)
+            .setMediaSourceFactory(mediaSourceFactory)
+            .build()
+            .apply {
+                setMediaItem(MediaItem.fromUri(url))
+                prepare()
+                playWhenReady = true
+            }
+    }
+
+    var zoomFill by remember { mutableStateOf(false) }
+
+    // 进播放页就全屏：隐藏系统栏并横过来
+    LaunchedEffect(Unit) {
+        val ctrl = activity?.let { androidx.core.view.WindowCompat.getInsetsController(it.window, it.window.decorView) }
+        ctrl?.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        ctrl?.systemBarsBehavior =
+            androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        activity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            val ctrl = activity?.let { androidx.core.view.WindowCompat.getInsetsController(it.window, it.window.decorView) }
+            ctrl?.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            activity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
     }
 
@@ -135,6 +182,10 @@ fun VideoPlayerScreen(url: String, title: String, onBack: () -> Unit) {
                     resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                     this.player = player
                 }
+            },
+            update = { view ->
+                view.resizeMode = if (zoomFill) AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                else AspectRatioFrameLayout.RESIZE_MODE_FIT
             },
             modifier = Modifier
                 .fillMaxSize()
@@ -271,6 +322,8 @@ fun VideoPlayerScreen(url: String, title: String, onBack: () -> Unit) {
                             }
                         }
                         Spacer(Modifier.weight(1f))
+                        CircleIconButton(Icons.Outlined.CropFree, { zoomFill = !zoomFill }, if (zoomFill) "适应画面" else "铺满画面")
+                        Spacer(Modifier.width(6.dp))
                         CircleIconButton(Icons.Outlined.ScreenRotation, {
                             activity?.let {
                                 val now = it.resources.configuration.orientation

@@ -300,7 +300,7 @@ private fun AddTile(onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .heightIn(min = 76.dp)
-            .glass(radius = 16.dp, fill = Color(0x08FFFFFF))
+            .glass(radius = 16.dp, fill = C.glassSoft)
             .press(onClick = onClick)
             .padding(vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
