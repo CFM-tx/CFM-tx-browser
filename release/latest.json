@@ -1,0 +1,37 @@
+{
+  "versionName": "1.6.0",
+  "versionCode": 8,
+  "apkUrl": "https://raw.githubusercontent.com/CFM-tx/CFM-tx-browser/main/release/HIMI-Browser-1.6.0.apk",
+  "size": 14169879,
+  "sha256": "f92ffb4c5d042e1cf75fdface60d97b315489679d851b6e62fd18b3ec0764a9f",
+  "notes": "更新拆成两条通道，同一份清单放在 NAS 端口和 Git 仓库两处，哪条通就用哪条。",
+  "changelog": [
+    {
+      "title": "双通道更新",
+      "items": [
+        "设置页新增「更新」分组，可切 自动 / 局域网 / Git",
+        "自动模式先问家里 NAS 的 8099 端口，不通再问 Git，省流量也耐用",
+        "局域网已经拿到更新的包就不再跑公网那次请求",
+        "更新弹层显示本次清单来自哪条通道（来自局域网 / 来自Git）",
+        "两条通道共用同一份 latest.json，都做 sha256 校验，版本号高的胜出"
+      ]
+    }
+  ],
+  "history": [
+    {
+      "versionName": "1.5.0",
+      "versionCode": 7,
+      "notes": "侧滑回退 + 缩略预览、统一菜单、页内查找、缩放、长按、下载目录"
+    },
+    {
+      "versionName": "1.4.0",
+      "versionCode": 6,
+      "notes": "深浅色、播放器全屏、取流修复"
+    },
+    {
+      "versionName": "1.3.0",
+      "versionCode": 5,
+      "notes": "设置分组、内置播放器、应用内更新"
+    }
+  ]
+}

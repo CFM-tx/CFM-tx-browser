@@ -18,5 +18,7 @@ release/
 *.apk
 *.log
 
-# 发布通道：release/ 里的 APK 要进仓库（公网更新用）
+# 发布通道：release/ 是更新的公网清单与安装包，必须进仓库
+!release/
+!release/*.json
 !release/*.apk
