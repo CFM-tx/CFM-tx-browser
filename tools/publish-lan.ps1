@@ -14,10 +14,28 @@ param(
 
 $ErrorActionPreference = "Stop"
 $raw = "https://raw.githubusercontent.com/$Repo/main/release"
+$mirror = "https://cdn.jsdelivr.net/gh/$Repo@main/release"
+function Get-Feed($name) {
+    foreach ($b in @($raw, $mirror)) {
+        try {
+            return Invoke-RestMethod -Uri "$b/$name" -Headers @{ "Cache-Control" = "no-cache" } -TimeoutSec 30
+        } catch { Write-Host "   $b 取不到，换下一个" }
+    }
+    throw "两条通道都取不到 $name"
+}
+function Save-Feed($name, $dest) {
+    foreach ($b in @($raw, $mirror)) {
+        try {
+            Invoke-WebRequest -Uri "$b/$name" -OutFile $dest -TimeoutSec 600
+            return
+        } catch { Write-Host "   $b 下载失败，换下一个" }
+    }
+    throw "两条通道都下不到 $name"
+}
 $null = New-Item -ItemType Directory -Force -Path $Www
 
 Write-Host "1/4 取 Git 侧清单"
-$meta = Invoke-RestMethod -Uri "$raw/latest.json" -Headers @{ "Cache-Control" = "no-cache" } -TimeoutSec 30
+$meta = Get-Feed "latest.json"
 if ($meta.versionName -ne $Version) {
     Write-Host "   注意：Git 上是 $($meta.versionName)，本次按 $Version 发布"
 }
@@ -31,7 +49,7 @@ if ($ApkPath -ne "") {
 } elseif (Test-Path $target) {
     Write-Host "   已有 $file，跳过下载"
 } else {
-    Invoke-WebRequest -Uri "$raw/$file" -OutFile $target -TimeoutSec 600
+    Save-Feed $file $target
 }
 $size = (Get-Item $target).Length
 $sha = (Get-FileHash $target -Algorithm SHA256).Hash.ToLower()
