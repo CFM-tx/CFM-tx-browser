@@ -28,6 +28,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import com.cfm.tx.browser.ui.glass.GlassMaterial
+import com.cfm.tx.browser.ui.glass.liquidGlass
 import androidx.compose.ui.unit.sp
 import com.cfm.tx.browser.ui.theme.C
 import com.cfm.tx.browser.ui.theme.T
@@ -52,7 +54,7 @@ fun FindBar(
             .widthIn(max = 460.dp)
             .fillMaxWidth()
             .height(46.dp)
-            .glass(radius = 23.dp, fill = C.glassStrong)
+            .liquidGlass(GlassMaterial.Liquid, 23.dp)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

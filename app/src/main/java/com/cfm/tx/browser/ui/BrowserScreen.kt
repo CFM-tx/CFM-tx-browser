@@ -93,6 +93,8 @@ import com.cfm.tx.browser.browserApp
 import com.cfm.tx.browser.player.VideoPlayerScreen
 import com.cfm.tx.browser.ui.theme.C
 import com.cfm.tx.browser.ui.theme.T
+import com.cfm.tx.browser.ui.glass.GlassMaterial
+import com.cfm.tx.browser.ui.glass.liquidGlass
 import com.cfm.tx.browser.web.EdgeSwipeFrame
 import com.cfm.tx.browser.web.Finder
 import com.cfm.tx.browser.web.HitInfo
@@ -318,7 +320,7 @@ fun BrowserScreen() {
                     Modifier
                         .weight(1f)
                         .height(44.dp)
-                        .glass(radius = 22.dp, fill = C.glassSoft)
+                        .liquidGlass(GlassMaterial.Liquid, 22.dp)
                         .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -547,7 +549,11 @@ fun BrowserScreen() {
 
             // ---------- 底栏：只放导航，功能都在菜单 ----------
             if (!webFull) Row(
-                Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                    .liquidGlass(GlassMaterial.Liquid, 26.dp)
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -593,7 +599,7 @@ fun BrowserScreen() {
                     .align(Alignment.TopCenter)
                     .statusBarsPadding()
                     .padding(top = 8.dp)
-                    .glass(radius = 16.dp, fill = C.glassStrong)
+                    .liquidGlass(GlassMaterial.Frosted, 16.dp, solid = if (C.light) Color(0xF2FFFFFF) else Color(0xE6101014))
                     .padding(horizontal = 14.dp, vertical = 8.dp),
             ) {
                 Text(msg, style = T.sub.copy(color = C.text))
@@ -607,7 +613,7 @@ fun BrowserScreen() {
                     Modifier
                         .align(Alignment.BottomEnd)
                         .padding(end = 16.dp, bottom = 138.dp)
-                        .glass(radius = 18.dp, fill = C.accent.copy(alpha = 0.95f))
+                        .liquidGlass(GlassMaterial.Hybrid, 18.dp, solid = C.accent.copy(alpha = if (C.light) 0.92f else 0.88f))
                         .press { showAi = true }
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -628,7 +634,7 @@ fun BrowserScreen() {
                     .align(Alignment.BottomEnd)
                     .padding(end = 16.dp, bottom = 74.dp)
                     .size(52.dp)
-                    .glass(radius = 26.dp, fill = C.accent.copy(alpha = 0.92f))
+                    .liquidGlass(GlassMaterial.Hybrid, 26.dp, solid = C.accent.copy(alpha = if (C.light) 0.9f else 0.86f))
                     .press { showAi = true },
                 contentAlignment = Alignment.Center,
             ) {
@@ -1168,7 +1174,7 @@ fun Sheet(onDismiss: () -> Unit, content: @Composable () -> Unit) {
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 18.dp)
-                .glass(radius = 24.dp, fill = C.sheet)
+                .liquidGlass(GlassMaterial.Frosted, 24.dp, solid = if (C.light) Color(0xF7FFFFFF) else C.sheet)
                 .padding(vertical = 10.dp),
         ) {
             content()

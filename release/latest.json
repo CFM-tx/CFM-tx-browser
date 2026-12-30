@@ -1,23 +1,17 @@
 {
-  "versionName": "1.6.5",
-  "versionCode": 13,
-  "apkUrl": "https://raw.githubusercontent.com/CFM-tx/CFM-tx-browser/main/release/HIMI-Browser-1.6.5.apk",
+  "versionName": "1.6.6",
+  "versionCode": 14,
+  "apkUrl": "https://raw.githubusercontent.com/CFM-tx/CFM-tx-browser/main/release/HIMI-Browser-1.6.6.apk",
   "size": 14269631,
-  "sha256": "82d1b252a90439fa2b96ead8a069d0c4a7e90585a8df82ba40f88e385db1e910",
-  "notes": "AI 助手任务改后台执行：点完总结可以退出去干别的，回来直接看结果",
-  "changelog": [
-    {
-      "title": "AI 助手：任务改到后台跑",
-      "items": [
-        "点「总结本页 / 翻译 / 解释代码 / 提问」后可以立刻返回网页、切标签、去干别的，请求不会被打断",
-        "回到 AI 助手会看到同一份进度与结果，结果不会因为你走了就消失",
-        "运行中显示「总结本页… 12 秒」与「可以先退出去干别的，它会在后台跑完」提示，并给一个「停止这次」",
-        "任务在后台跑完、你还没打开 AI 助手时，网页右下角会浮出「总结本页已就绪」，点一下直接看结果",
-        "上一个还在跑时再点别的动作会明确告诉你它在跑，而不是点了没反应"
-      ]
-    }
-  ],
+  "sha256": "ed4f5866e4837ebf77c6c1601dc86aca1334f2113b61800563a0e8fcda6a962a",
+  "notes": "液态玻璃材质落地：地址栏/底栏/菜单/查找条/起始页按 LiquidGlass 三层光学重做",
+  "changelog": [],
   "history": [
+    {
+      "versionName": "1.6.5",
+      "versionCode": 13,
+      "notes": "AI 助手任务改后台执行：点完总结可以退出去干别的，回来直接看结果"
+    },
     {
       "versionName": "1.6.4",
       "versionCode": 12,
@@ -42,11 +36,6 @@
       "versionName": "1.6.0",
       "versionCode": 8,
       "notes": "更新拆成两条通道，同一份清单放在 NAS 端口和 Git 仓库两处，哪条通就用哪条。"
-    },
-    {
-      "versionName": "1.5.0",
-      "versionCode": 7,
-      "notes": "侧滑回退 + 缩略预览、统一菜单、页内查找、缩放、长按、下载目录"
     }
   ]
 }

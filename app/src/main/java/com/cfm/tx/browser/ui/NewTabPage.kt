@@ -49,6 +49,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.cfm.tx.browser.ui.glass.GlassMaterial
+import com.cfm.tx.browser.ui.glass.liquidGlass
 import androidx.compose.ui.unit.sp
 import com.cfm.tx.browser.data.LinkItem
 import com.cfm.tx.browser.ui.theme.C
@@ -117,7 +119,7 @@ fun NewTabPage(
                 Modifier
                     .fillMaxWidth()
                     .height(48.dp)
-                    .glass(radius = 24.dp, fill = C.glassSoft)
+                    .liquidGlass(GlassMaterial.Liquid, 24.dp)
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -234,7 +236,7 @@ fun NewTabPage(
                     Modifier
                         .fillMaxWidth()
                         .height(44.dp)
-                        .glass(radius = 22.dp, fill = C.glassSoft)
+                        .liquidGlass(GlassMaterial.Hybrid, 22.dp)
                         .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -298,7 +300,7 @@ private fun ShortcutTile(item: LinkItem, onClick: () -> Unit, onLongClick: () ->
         Modifier
             .fillMaxWidth()
             .heightIn(min = 76.dp)
-            .glass(radius = 16.dp, fill = C.glassSoft)
+            .liquidGlass(GlassMaterial.Hybrid, 16.dp)
             .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -336,7 +338,7 @@ private fun AddTile(onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .heightIn(min = 76.dp)
-            .glass(radius = 16.dp, fill = C.glassSoft)
+            .liquidGlass(GlassMaterial.Hybrid, 16.dp)
             .press(onClick = onClick)
             .padding(vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

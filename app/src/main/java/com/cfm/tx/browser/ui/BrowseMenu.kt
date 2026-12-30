@@ -46,6 +46,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.cfm.tx.browser.ui.glass.GlassMaterial
+import com.cfm.tx.browser.ui.glass.liquidGlass
 import androidx.compose.ui.unit.sp
 import com.cfm.tx.browser.ui.q.QPressable
 import com.cfm.tx.browser.ui.theme.C
@@ -103,7 +105,11 @@ fun BrowseMenu(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .padding(horizontal = 10.dp, vertical = 16.dp)
-                .glass(radius = 26.dp, fill = C.sheet),
+                .liquidGlass(
+                    GlassMaterial.Frosted,
+                    26.dp,
+                    solid = if (C.light) Color(0xF7FFFFFF) else C.sheet,
+                ),
         ) {
             // 头部：站点图标 + 名称 + 保护状态 + 右上两个圆钮
             Row(
