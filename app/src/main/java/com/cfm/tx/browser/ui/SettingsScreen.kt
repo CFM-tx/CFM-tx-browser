@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Search
@@ -42,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -79,6 +81,9 @@ fun SettingsScreen(onBack: () -> Unit, onCheckUpdate: () -> Unit = {}) {
     var testMsg by remember { mutableStateOf<String?>(null) }
     var testOk by remember { mutableStateOf(false) }
     var openSections by remember { mutableStateOf(setOf("look", "search")) }
+    var dirInput by remember { mutableStateOf(store.downloadDir.value) }
+    var dirSaved by remember { mutableStateOf(false) }
+    var showDownloadsHint by remember { mutableStateOf(false) }
     fun toggleSection(id: String) {
         openSections = if (id in openSections) openSections - id else openSections + id
     }
@@ -230,15 +235,14 @@ fun SettingsScreen(onBack: () -> Unit, onCheckUpdate: () -> Unit = {}) {
                 Column(Modifier.padding(16.dp)) {
                     Spacer(Modifier.height(2.dp))
                     val engines = SearchEngine.entries
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        ChoiceChip(engines[0].label, store.engine.value == engines[0]) { store.setEngine(engines[0]) }
-                        ChoiceChip(engines[1].label, store.engine.value == engines[1]) { store.setEngine(engines[1]) }
-                    }
+                    Segment(
+                        items = engines.map { it.label },
+                        selected = engines.indexOf(store.engine.value).coerceAtLeast(0),
+                        onSelect = { store.setEngine(engines[it]) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                     Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        ChoiceChip(engines[2].label, store.engine.value == engines[2]) { store.setEngine(engines[2]) }
-                        ChoiceChip(engines[3].label, store.engine.value == engines[3]) { store.setEngine(engines[3]) }
-                    }
+                    Text("地址栏认不出是网址时，用这一家搜索。", style = T.foot)
                 }
             }
 
@@ -253,24 +257,32 @@ fun SettingsScreen(onBack: () -> Unit, onCheckUpdate: () -> Unit = {}) {
                 onToggle = { toggleSection("look") },
             ) {
                 Column(Modifier.padding(16.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        ChoiceChip("跟随系统", store.themeMode.value == 0, Modifier.weight(1f)) {
-                            store.setThemeMode(0)
+                    Segment(
+                        items = listOf("跟随系统", "浅色", "深色"),
+                        selected = store.themeMode.value.coerceIn(0, 2),
+                        onSelect = { mode ->
+                            store.setThemeMode(mode)
                             app.applyTheme()
                             (ctx as? MainActivity)?.applyBarIcons()
-                        }
-                        ChoiceChip("浅色", store.themeMode.value == 1, Modifier.weight(1f)) {
-                            store.setThemeMode(1)
-                            app.applyTheme()
-                            (ctx as? MainActivity)?.applyBarIcons()
-                        }
-                        ChoiceChip("深色", store.themeMode.value == 2, Modifier.weight(1f)) {
-                            store.setThemeMode(2)
-                            app.applyTheme()
-                            (ctx as? MainActivity)?.applyBarIcons()
-                        }
-                    }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                     Spacer(Modifier.height(14.dp))
+                    Text("页面缩放", style = T.body)
+                    Spacer(Modifier.height(3.dp))
+                    Text("只放大缩小文字，不改站点排版", style = T.foot)
+                    Spacer(Modifier.height(8.dp))
+                    val zooms = listOf(75, 100, 125, 150, 200)
+                    Segment(
+                        items = zooms.map { "$it%" },
+                        selected = zooms.indexOf(store.pageZoom.value).let { if (it < 0) 1 else it },
+                        onSelect = { i ->
+                            store.setPageZoom(zooms[i])
+                            app.tabs.applyZoom(zooms[i])
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(16.dp))
                     ToggleRow(
                         title = "桌面版网页",
                         desc = "用桌面 Chrome 的 UA 请求，站点会给电脑版页面；部分站点在平板上更好用",
@@ -287,6 +299,44 @@ fun SettingsScreen(onBack: () -> Unit, onCheckUpdate: () -> Unit = {}) {
                     ) {
                         store.setForceDark(it)
                         app.tabs.applyDarkMode()
+                    }
+                }
+            }
+
+            // 下载
+            Spacer(Modifier.height(14.dp))
+            SectionCard(
+                id = "download",
+                title = "下载",
+                note = "保存目录 · 文件管理",
+                icon = Icons.Outlined.Download,
+                open = "download" in openSections,
+                onToggle = { toggleSection("download") },
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    FieldLine("子目录名", dirInput, { dirInput = it; dirSaved = false }, "HIMI")
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "文件落在公共下载目录里：「Download/${store.downloadDir.value}」，改完对新下载生效。",
+                        style = T.foot.copy(lineHeight = 16.sp),
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        GhostButton(if (dirSaved) "已保存" else "保存目录") {
+                            store.setDownloadDir(dirInput)
+                            dirInput = store.downloadDir.value
+                            dirSaved = true
+                        }
+                        GhostButton("查看下载列表", icon = Icons.Outlined.Download) {
+                            showDownloadsHint = !showDownloadsHint
+                        }
+                    }
+                    if (showDownloadsHint) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "底栏「菜单 → 下载」里能看进度、打开文件、清任务、看保存路径。",
+                            style = T.foot.copy(color = C.accent, lineHeight = 16.sp),
+                        )
                     }
                 }
             }
@@ -335,8 +385,11 @@ fun SettingsScreen(onBack: () -> Unit, onCheckUpdate: () -> Unit = {}) {
                             .getOrDefault("-"),
                     )
                     Spacer(Modifier.height(10.dp))
+                    KeyValueRow("手势", "边缘侧滑回退/前进")
+                    KeyValueRow("下载目录", "Download/${store.downloadDir.value}")
+                    Spacer(Modifier.height(10.dp))
                     Text(
-                        "内核由系统的 Android System WebView 提供，跟着系统和商店更新。遇到站点提示“浏览器不受支持”，用菜单里的「用 Chrome 打开」走 Custom Tabs 兜底。",
+                        "内核由系统的 Android System WebView 提供，跟着系统和商店更新。站点提示“浏览器不受支持”多半是内核版本旧，去应用商店更新 Android System WebView 即可。",
                         style = T.foot.copy(lineHeight = 17.sp),
                     )
                     Spacer(Modifier.height(12.dp))
@@ -384,14 +437,22 @@ fun ToggleRow(title: String, desc: String, checked: Boolean, onChange: (Boolean)
         Box(
             Modifier
                 .size(width = 46.dp, height = 28.dp)
-                .background(if (checked) C.accent else C.glassStrong, CircleShape),
+                .background(
+                    if (checked) C.accent else C.text3.copy(alpha = 0.30f),
+                    CircleShape,
+                )
+                .border(
+                    0.6.dp,
+                    if (checked) Color.Transparent else C.strokeStrong,
+                    CircleShape,
+                ),
         ) {
             Box(
                 Modifier
                     .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
                     .padding(3.dp)
                     .size(22.dp)
-                    .background(C.text, CircleShape),
+                    .background(Color.White, CircleShape),
             )
         }
     }

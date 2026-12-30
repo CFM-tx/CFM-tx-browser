@@ -1,24 +1,30 @@
 package com.cfm.tx.browser.ui
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
 import android.view.ViewGroup
 import android.webkit.WebView
 import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
-import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -26,37 +32,34 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.MenuBook
-import androidx.compose.material.icons.outlined.PlayCircle
-import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ArrowForward
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.DarkMode
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.DesktopWindows
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.MoreHoriz
-import androidx.compose.material.icons.outlined.OpenInBrowser
+import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.Star
-import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -66,7 +69,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
@@ -75,16 +79,24 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.cfm.tx.browser.MainActivity
 import com.cfm.tx.browser.browserApp
+import com.cfm.tx.browser.player.VideoPlayerScreen
 import com.cfm.tx.browser.ui.theme.C
 import com.cfm.tx.browser.ui.theme.T
+import com.cfm.tx.browser.web.EdgeSwipeFrame
+import com.cfm.tx.browser.web.Finder
+import com.cfm.tx.browser.web.HitInfo
 import com.cfm.tx.browser.web.Tab
-import com.cfm.tx.browser.player.VideoPlayerScreen
+import com.cfm.tx.browser.web.enqueueDownload
+import com.cfm.tx.browser.web.normalizeInput
 import com.cfm.tx.browser.web.pageText
 import com.cfm.tx.browser.web.promoteVideo
 import com.cfm.tx.browser.web.restoreVideo
-import com.cfm.tx.browser.web.normalizeInput
 import kotlinx.coroutines.launch
+
+/** 侧滑过程中的预览状态 */
+private data class SwipeUi(val back: Boolean, val progress: Float, val thumb: Bitmap?)
 
 @Composable
 fun BrowserScreen() {
@@ -93,21 +105,33 @@ fun BrowserScreen() {
     val controller = app.tabs
     val store = app.store
     val keyboard = LocalSoftwareKeyboardController.current
+    val act = ctx as? Activity
 
     var addressText by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     var showTabs by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
-    var libraryTab by remember { mutableStateOf(-1) }   // -1 关闭，0 书签，1 历史
+    var showZoom by remember { mutableStateOf(false) }
+    var libraryTab by remember { mutableIntStateOf(-1) }
     var showAi by remember { mutableStateOf(false) }
     var showMedia by remember { mutableStateOf(false) }
     var webFull by remember { mutableStateOf(false) }
     var showDownloads by remember { mutableStateOf(false) }
-    var playing by remember { mutableStateOf<Pair<String, String>?>(null) }   // 直链 to 标题
-    var reader by remember { mutableStateOf<Pair<String, String>?>(null) }    // 标题 to 正文
+    var playing by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var reader by remember { mutableStateOf<Pair<String, String>?>(null) }
     var update by remember { mutableStateOf<com.cfm.tx.browser.update.UpdateInfo?>(null) }
     var tip by remember { mutableStateOf<String?>(null) }
+    var hit by remember { mutableStateOf<HitInfo?>(null) }
+    val swipeState = remember { mutableStateOf<SwipeUi?>(null) }
+
+    // 网页内查找
+    var findOpen by remember { mutableStateOf(false) }
+    var findQuery by remember { mutableStateOf("") }
+    var findCount by remember { mutableIntStateOf(0) }
+    var findIndex by remember { mutableIntStateOf(0) }
+
+    var lastBackAt by remember { mutableLongStateOf(0L) }
     val scope = rememberCoroutineScope()
 
     val active = controller.active()
@@ -131,35 +155,90 @@ fun BrowserScreen() {
         }
     }
 
-    fun submitAddress() {
-        val text = addressText.trim()
-        if (text.isEmpty()) return
-        controller.loadInActive(text)
-        editing = false
-        keyboard?.hide()
+    // 长按网页：链接 / 图片
+    DisposableEffect(Unit) {
+        controller.onLongPress = { hit = it }
+        onDispose { controller.onLongPress = null }
     }
 
-    BackHandler {
-        when {
-            webFull -> {
-                webFull = false
+    // 查找词变了就重新搜（等一下再搜，免得每敲一个字跑一遍 DOM）
+    LaunchedEffect(findOpen, findQuery, active?.id, url) {
+        if (!findOpen) return@LaunchedEffect
+        val web = controller.active()?.web ?: return@LaunchedEffect
+        kotlinx.coroutines.delay(220)
+        if (findQuery.isBlank()) {
+            Finder.clear(web)
+            findCount = 0
+            findIndex = 0
+        } else {
+            Finder.start(web, findQuery) { n ->
+                findCount = n
+                findIndex = 0
             }
-            playing != null -> playing = null
-            reader != null -> reader = null
-            showDownloads -> showDownloads = false
-            showMedia -> showMedia = false
-            update != null -> update = null
-            showAi -> showAi = false
-            libraryTab >= 0 -> libraryTab = -1
-            showSettings -> showSettings = false
-            showMenu -> showMenu = false
-            showTabs -> showTabs = false
-            active != null && active.web.canGoBack() -> active.web.goBack()
-            else -> (ctx as? Activity)?.finish()
         }
     }
 
-    val act = ctx as? android.app.Activity
+    /** 统一的「返回上一级」：先关浮层，再退网页历史，再关标签，最后才是起始页 */
+    fun stepBack(allowExit: Boolean): Boolean {
+        when {
+            webFull -> {
+                scope.launch {
+                    controller.active()?.web?.restoreVideo()
+                    webFull = false
+                }
+                return true
+            }
+            playing != null -> { playing = null; return true }
+            reader != null -> { reader = null; return true }
+            showDownloads -> { showDownloads = false; return true }
+            showMedia -> { showMedia = false; return true }
+            showZoom -> { showZoom = false; return true }
+            hit != null -> { hit = null; return true }
+            update != null -> { update = null; return true }
+            showAi -> { showAi = false; return true }
+            libraryTab >= 0 -> { libraryTab = -1; return true }
+            showSettings -> { showSettings = false; return true }
+            showMenu -> { showMenu = false; return true }
+            showTabs -> { showTabs = false; return true }
+            findOpen -> {
+                findOpen = false
+                findQuery = ""
+                controller.active()?.web?.let { Finder.clear(it) }
+                return true
+            }
+        }
+        val tab = controller.active() ?: return true
+        if (tab.web.canGoBack()) {
+            tab.web.goBack()
+            return true
+        }
+        if (controller.tabs.size > 1) {
+            controller.closeTab(tab)
+            return true
+        }
+        // 只剩起始页：不退出，双击才走
+        if (allowExit) {
+            val now = System.currentTimeMillis()
+            if (now - lastBackAt < 2000) {
+                act?.finish()
+            } else {
+                lastBackAt = now
+                tip = "已经在主页，再按一次退出"
+            }
+        } else {
+            tip = "没有可回退的页面了"
+        }
+        return true
+    }
+
+    BackHandler { stepBack(allowExit = true) }
+
+    // 边缘手势要归自己：把系统返回手势从屏幕两侧窄带里让出来
+    val chromeVisible = !webFull && !showSettings && !showAi && libraryTab < 0 &&
+        playing == null && reader == null && !showDownloads
+    LaunchedEffect(chromeVisible) {
+        (act as? MainActivity)?.setEdgeGestureExclusion(chromeVisible)
+    }
 
     LaunchedEffect(webFull) {
         val ctrl = act?.let { androidx.core.view.WindowCompat.getInsetsController(it.window, it.window.decorView) }
@@ -195,12 +274,7 @@ fun BrowserScreen() {
                         .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        Icons.Outlined.Search,
-                        null,
-                        tint = C.text3,
-                        modifier = Modifier.size(16.dp),
-                    )
+                    Icon(Icons.Outlined.Search, null, tint = C.text3, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(8.dp))
                     BasicTextField(
                         value = addressText,
@@ -212,22 +286,42 @@ fun BrowserScreen() {
                         textStyle = T.sub.copy(color = C.text, fontSize = 14.sp),
                         cursorBrush = SolidColor(C.accent),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                        keyboardActions = KeyboardActions(onGo = { submitAddress() }),
+                        keyboardActions = KeyboardActions(onGo = {
+                            val text = addressText.trim()
+                            if (text.isNotEmpty()) {
+                                controller.loadInActive(text)
+                                editing = false
+                                keyboard?.hide()
+                            }
+                        }),
                         modifier = Modifier.weight(1f),
                         decorationBox = { inner ->
                             Box {
                                 if (addressText.isEmpty()) {
-                                    Text(
-                                        "输入网址或搜索词",
-                                        style = T.sub.copy(color = C.text3),
-                                        maxLines = 1,
-                                    )
+                                    Text("输入网址或搜索词", style = T.sub.copy(color = C.text3), maxLines = 1)
                                 }
                                 inner()
                             }
                         },
                     )
+                    val mediaN = active?.media?.size ?: 0
+                    if (mediaN > 0) {
+                        Row(
+                            Modifier
+                                .padding(start = 6.dp)
+                                .height(26.dp)
+                                .glass(radius = 13.dp, fill = C.accent.copy(alpha = 0.18f))
+                                .press { showMedia = true }
+                                .padding(horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Outlined.PlayCircle, null, tint = C.accent, modifier = Modifier.size(13.dp))
+                            Spacer(Modifier.width(3.dp))
+                            Text("$mediaN", style = T.foot.copy(color = C.accent))
+                        }
+                    }
                     if (addressText.isNotEmpty()) {
+                        Spacer(Modifier.width(6.dp))
                         Icon(
                             Icons.Outlined.Close,
                             "清空",
@@ -250,23 +344,43 @@ fun BrowserScreen() {
                 )
             }
 
-            // 进度条
             if (!webFull) Box(Modifier.fillMaxWidth().height(2.dp).background(C.glassSoft)) {
                 val p = active?.progress ?: 0
                 if (active?.loading == true) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth(p / 100f)
-                            .height(2.dp)
-                            .background(C.accent),
-                    )
+                    Box(Modifier.fillMaxWidth(p / 100f).height(2.dp).background(C.accent))
                 }
             }
 
             // ---------- 网页内容 ----------
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 AndroidView(
-                    factory = { c -> FrameLayout(c) },
+                    factory = { c ->
+                        EdgeSwipeFrame(c).also { frame ->
+                            frame.canBack = { true }
+                            frame.canForward = { controller.active()?.web?.canGoForward() == true }
+                            frame.onStart = { back ->
+                                val tab = controller.active()
+                                swipeState.value = SwipeUi(back, 0f, tab?.thumb)
+                            }
+                            frame.onProgress = { p ->
+                                swipeState.value = swipeState.value?.copy(progress = p)
+                            }
+                            frame.onEnd = { committed, _ ->
+                                val state = swipeState.value
+                                swipeState.value = null
+                                val tab = controller.active()
+                                if (committed && state != null && tab != null) {
+                                    if (state.back) {
+                                        if (tab.web.canGoBack()) tab.web.goBack()
+                                        else if (controller.tabs.size > 1) controller.closeTab(tab)
+                                        else tip = "没有可回退的页面了"
+                                    } else if (tab.web.canGoForward()) {
+                                        tab.web.goForward()
+                                    }
+                                }
+                            }
+                        }
+                    },
                     modifier = Modifier.fillMaxSize(),
                     update = { container ->
                         val tab = controller.active()
@@ -304,41 +418,73 @@ fun BrowserScreen() {
                     ErrorOverlay(
                         msg = err,
                         url = url,
+                        code = active?.errorCode ?: 0,
                         onRetry = {
                             active?.error = null
                             active?.web?.reload()
                         },
-                        onChrome = { if (url.isNotBlank()) openInChrome(ctx, url) },
+                        onCopy = {
+                            copyText(ctx, url)
+                            tip = "链接已复制"
+                        },
+                        onSearch = {
+                            val q = url.substringAfter("://").substringBefore('/')
+                            controller.loadInActive(q)
+                        },
                     )
                 }
+
+                if (findOpen && !webFull) {
+                    Box(Modifier.align(Alignment.TopCenter)) {
+                        FindBar(
+                            query = findQuery,
+                            onQuery = { findQuery = it },
+                            count = findCount,
+                            index = findIndex,
+                            onPrev = {
+                                if (findCount > 0) {
+                                    findIndex = (findIndex - 1 + findCount) % findCount
+                                    controller.active()?.web?.let { Finder.go(it, findIndex) }
+                                }
+                            },
+                            onNext = {
+                                if (findCount > 0) {
+                                    findIndex = (findIndex + 1) % findCount
+                                    controller.active()?.web?.let { Finder.go(it, findIndex) }
+                                }
+                            },
+                            onClose = {
+                                findOpen = false
+                                findQuery = ""
+                                findCount = 0
+                                controller.active()?.web?.let { Finder.clear(it) }
+                            },
+                        )
+                    }
+                }
+
+                // 侧滑预览：小卡片跟着手指走
+                SwipeLayer(swipeState)
             }
 
-            // ---------- 底部操作栏 ----------
+            // ---------- 底栏：只放导航，功能都在菜单 ----------
             if (!webFull) Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                BottomAction(Icons.Outlined.ArrowBack, "后退", enabled = active?.web?.canGoBack() == true) {
-                    active?.web?.goBack()
-                }
-                BottomAction(Icons.Outlined.ArrowForward, "前进", enabled = active?.web?.canGoForward() == true) {
-                    active?.web?.goForward()
-                }
-                if (!active?.media.isNullOrEmpty()) {
-                    BottomAction(Icons.Outlined.PlayCircle, "视频") {
-                        showMedia = true
-                    }
-                }
-                BottomAction(Icons.Outlined.Home, "新标签") {
-                    controller.newTab()
-                }
+                BottomAction(
+                    Icons.Outlined.ArrowBack,
+                    "后退",
+                    enabled = active?.canBack == true,
+                ) { active?.web?.goBack() }
+                BottomAction(
+                    Icons.Outlined.ArrowForward,
+                    "前进",
+                    enabled = active?.canForward == true,
+                ) { active?.web?.goForward() }
                 Box {
-                    BottomAction(Icons.Outlined.Layers, "标签") {
-                        showTabs = true
-                    }
+                    BottomAction(Icons.Outlined.Layers, "标签") { showTabs = true }
                     if (controller.tabs.size > 1) {
                         Box(
                             Modifier
@@ -348,16 +494,18 @@ fun BrowserScreen() {
                                 .background(C.accent, CircleShape),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(
-                                "${controller.tabs.size}",
-                                style = T.foot.copy(color = Color.White, fontSize = 9.sp),
-                            )
+                            Text("${controller.tabs.size}", style = T.foot.copy(color = Color.White, fontSize = 9.sp))
                         }
                     }
                 }
-                BottomAction(Icons.Outlined.MoreHoriz, "菜单") {
-                    showMenu = true
+                BottomAction(Icons.Outlined.Home, "主页") {
+                    if (controller.tabs.size == 1) {
+                        controller.active()?.web?.loadUrl("about:blank")
+                    } else {
+                        controller.newTab()
+                    }
                 }
+                BottomAction(Icons.Outlined.MoreHoriz, "菜单") { showMenu = true }
             }
         }
 
@@ -374,8 +522,7 @@ fun BrowserScreen() {
             }
         }
 
-        // ---------- AI 悬浮入口 ----------
-        if (!blank && !showAi && !showSettings && libraryTab < 0) {
+        if (!blank && !showAi && !showSettings && libraryTab < 0 && !webFull) {
             Box(
                 Modifier
                     .align(Alignment.BottomEnd)
@@ -385,92 +532,111 @@ fun BrowserScreen() {
                     .press { showAi = true },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    Icons.Outlined.AutoAwesome,
-                    "AI 助手",
-                    tint = Color.White,
-                    modifier = Modifier.size(23.dp),
-                )
+                Icon(Icons.Outlined.AutoAwesome, "AI 助手", tint = Color.White, modifier = Modifier.size(23.dp))
             }
         }
 
-        // ---------- 菜单 ----------
+        // ---------- 统一菜单 ----------
         if (showMenu) {
-            Sheet(onDismiss = { showMenu = false }) {
-                val tab = controller.active()
-                val canBookmark = tab != null && !tab.blank
-                val bookmarked = tab != null && store.isBookmarked(tab.url)
-
-                MenuRow(
-                    icon = if (bookmarked) Icons.Outlined.Star else Icons.Outlined.StarBorder,
-                    label = if (bookmarked) "取消收藏" else "收藏本页",
-                    enabled = canBookmark,
-                ) {
-                    tab?.let { store.toggleBookmark(it.displayTitle, it.url) }
-                    showMenu = false
-                }
-                MenuRow(
-                    icon = Icons.Outlined.DesktopWindows,
-                    label = if (store.desktopUa.value) "切回手机版（当前桌面版）" else "切换桌面版",
-                ) {
-                    store.setDesktopUa(!store.desktopUa.value)
-                    controller.applyUserAgent()
-                    showMenu = false
-                }
-                MenuRow(
-                    icon = Icons.Outlined.DarkMode,
-                    label = if (store.forceDark.value) "关闭网页强制暗色" else "开启网页强制暗色",
-                ) {
-                    store.setForceDark(!store.forceDark.value)
-                    controller.applyDarkMode()
-                    showMenu = false
-                }
-                MenuRow(Icons.Outlined.Add, "添加到主页", enabled = canBookmark) {
-                    tab?.let { store.addShortcut(it.displayTitle, it.url) }
-                    showMenu = false
-                }
-                MenuRow(Icons.Outlined.AutoAwesome, "AI 助手（总结/翻译/提问）", enabled = canBookmark) {
-                    showAi = true
-                    showMenu = false
-                }
-                MenuRow(Icons.Outlined.PlayCircle, "播放视频（${active?.media?.size ?: 0}）", enabled = canBookmark) {
-                    showMedia = true
-                    showMenu = false
-                }
-                MenuRow(Icons.Outlined.MenuBook, "阅读模式", enabled = canBookmark) {
-                    val tab = controller.active()
-                    showMenu = false
-                    if (tab != null) {
-                        scope.launch {
-                            val text = tab.web.pageText(30000)
-                            reader = tab.displayTitle to text
+            BrowseMenu(
+                hasPage = !blank,
+                bookmarked = active != null && store.isBookmarked(active.url),
+                desktopUa = store.desktopUa.value,
+                forceDark = store.forceDark.value,
+                mediaCount = active?.media?.size ?: 0,
+                zoom = store.pageZoom.value,
+                onDismiss = { showMenu = false },
+                actions = MenuActions(
+                    onNewTab = {
+                        showMenu = false
+                        controller.newTab()
+                    },
+                    onNewIncognito = {
+                        showMenu = false
+                        controller.newTab(incognito = true)
+                        tip = "无痕标签：不记历史，关掉即清"
+                    },
+                    onHistory = {
+                        showMenu = false
+                        libraryTab = 1
+                    },
+                    onDownloads = {
+                        showMenu = false
+                        showDownloads = true
+                    },
+                    onToggleBookmark = {
+                        active?.let { store.toggleBookmark(it.displayTitle, it.url) }
+                        showMenu = false
+                    },
+                    onAddShortcut = {
+                        active?.let { store.addShortcut(it.displayTitle, it.url) }
+                        showMenu = false
+                        tip = "已添加到主页"
+                    },
+                    onCopyLink = {
+                        copyText(ctx, active?.url.orEmpty())
+                        showMenu = false
+                        tip = "链接已复制"
+                    },
+                    onShare = {
+                        active?.let {
+                            val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+                                .putExtra(Intent.EXTRA_TEXT, it.url)
+                            ctx.startActivity(Intent.createChooser(send, "分享"))
                         }
-                    }
-                }
-                MenuRow(Icons.Outlined.Download, "下载管理") {
-                    showMenu = false
-                    showDownloads = true
-                }
-                MenuRow(Icons.Outlined.Bookmarks, "书签与历史") {
-                    libraryTab = 0
-                    showMenu = false
-                }
-                MenuRow(Icons.Outlined.OpenInBrowser, "用 Chrome 打开", enabled = canBookmark) {
-                    tab?.let { openInChrome(ctx, it.url) }
-                    showMenu = false
-                }
-                MenuRow(Icons.Outlined.Share, "分享链接", enabled = canBookmark) {
-                    tab?.let {
-                        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, it.url)
-                        ctx.startActivity(Intent.createChooser(send, "分享"))
-                    }
-                    showMenu = false
-                }
-                MenuRow(Icons.Outlined.Settings, "设置") {
-                    showMenu = false
-                    showSettings = true
-                }
-            }
+                        showMenu = false
+                    },
+                    onFind = {
+                        showMenu = false
+                        findOpen = true
+                    },
+                    onZoom = {
+                        showMenu = false
+                        showZoom = true
+                    },
+                    onRead = {
+                        showMenu = false
+                        val tab = controller.active()
+                        if (tab != null) {
+                            scope.launch {
+                                val text = tab.web.pageText(30000)
+                                reader = tab.displayTitle to text
+                            }
+                        }
+                    },
+                    onMedia = {
+                        showMenu = false
+                        showMedia = true
+                    },
+                    onPrint = {
+                        showMenu = false
+                        val tab = controller.active()
+                        if (tab != null) printPage(ctx, tab.web)
+                    },
+                    onToggleDesktop = {
+                        store.setDesktopUa(!store.desktopUa.value)
+                        controller.applyUserAgent()
+                        showMenu = false
+                    },
+                    onToggleDark = {
+                        store.setForceDark(!store.forceDark.value)
+                        controller.applyDarkMode()
+                        showMenu = false
+                    },
+                    onLibrary = {
+                        showMenu = false
+                        libraryTab = 0
+                    },
+                    onAi = {
+                        showMenu = false
+                        showAi = true
+                    },
+                    onSettings = {
+                        showMenu = false
+                        showSettings = true
+                    },
+                ),
+            )
         }
 
         // ---------- 标签列表 ----------
@@ -491,7 +657,164 @@ fun BrowserScreen() {
             )
         }
 
-        // ---------- 设置 ----------
+        // ---------- 缩放 ----------
+        if (showZoom) {
+            val options = listOf(75, 100, 125, 150, 200)
+            Sheet(onDismiss = { showZoom = false }) {
+                Text(
+                    "页面缩放",
+                    style = T.h3,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
+                )
+                Column(Modifier.padding(horizontal = 18.dp, vertical = 4.dp)) {
+                    options.chunked(3).forEach { rowItems ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            rowItems.forEach { p ->
+                                Box(
+                                    Modifier
+                                        .weight(1f)
+                                        .height(40.dp)
+                                        .glass(
+                                            radius = 12.dp,
+                                            fill = if (store.pageZoom.value == p) C.accent else C.glassSoft,
+                                        )
+                                        .press {
+                                            store.setPageZoom(p)
+                                            controller.applyZoom(p)
+                                            showZoom = false
+                                            tip = "页面缩放 $p%"
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        "$p%",
+                                        style = T.sub.copy(
+                                            color = if (store.pageZoom.value == p) Color.White else C.text,
+                                        ),
+                                    )
+                                }
+                            }
+                            if (rowItems.size < 3) {
+                                repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                    }
+                }
+            }
+        }
+
+        // ---------- 长按网页 ----------
+        hit?.let { info ->
+            Sheet(onDismiss = { hit = null }) {
+                if (info.kind == "link" && !info.url.isNullOrBlank()) {
+                    Text(
+                        info.url ?: "",
+                        style = T.foot,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp),
+                    )
+                    MenuRowPublic(Icons.Outlined.OpenInNew, "在新标签打开") {
+                        controller.newTab(info.url)
+                        hit = null
+                    }
+                    MenuRowPublic(Icons.Outlined.ContentCopy, "复制链接地址") {
+                        copyText(ctx, info.url.orEmpty())
+                        hit = null
+                        tip = "链接已复制"
+                    }
+                    MenuRowPublic(Icons.Outlined.Share, "分享链接") {
+                        val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+                            .putExtra(Intent.EXTRA_TEXT, info.url)
+                        ctx.startActivity(Intent.createChooser(send, "分享"))
+                        hit = null
+                    }
+                } else if (info.kind == "image" && !info.url.isNullOrBlank()) {
+                    MenuRowPublic(Icons.Outlined.OpenInNew, "在新标签打开图片") {
+                        controller.newTab(info.url)
+                        hit = null
+                    }
+                    MenuRowPublic(Icons.Outlined.Download, "下载图片") {
+                        val id = enqueueDownload(ctx, info.url.orEmpty(), store.downloadDir.value)
+                        hit = null
+                        tip = if (id != null) "已加入下载：${store.downloadDir.value}" else "这个地址下载不了"
+                    }
+                    MenuRowPublic(Icons.Outlined.ContentCopy, "复制图片地址") {
+                        copyText(ctx, info.url.orEmpty())
+                        hit = null
+                        tip = "图片地址已复制"
+                    }
+                } else {
+                    Text(
+                        "长按的位置没有链接或图片",
+                        style = T.sub.copy(color = C.text3),
+                        modifier = Modifier.padding(22.dp),
+                    )
+                }
+            }
+        }
+
+        // ---------- 播放 ----------
+        if (showMedia) {
+            Sheet(onDismiss = { showMedia = false }) {
+                val tab = controller.active()
+                val list = tab?.media.orEmpty()
+                MenuRowPublic(Icons.Outlined.PlayCircle, "网页内全屏（用站点自己的播放器）") {
+                    showMedia = false
+                    val w = tab?.web
+                    if (w == null) {
+                        tip = "当前没有打开的页面"
+                    } else {
+                        scope.launch {
+                            if (w.promoteVideo()) webFull = true
+                            else tip = "这一页没有可接管的视频，换个页面或直接点站点自己的播放键"
+                        }
+                    }
+                }
+                if (list.isEmpty()) {
+                    Text(
+                        "这一页还没嗅到视频直链，等页面里的播放器加载一下再看。",
+                        style = T.sub.copy(color = C.text3),
+                        modifier = Modifier.padding(18.dp),
+                    )
+                }
+                list.forEach { m ->
+                    MenuRowPublic(Icons.Outlined.PlayCircle, m.substringAfterLast('/').take(46).ifBlank { m.take(46) }) {
+                        playing = m to (tab?.displayTitle.orEmpty())
+                        showMedia = false
+                    }
+                }
+            }
+        }
+
+        if (webFull) {
+            controller.active()?.web?.let { w ->
+                WebVideoOverlay(web = w, onExit = {
+                    scope.launch {
+                        w.restoreVideo()
+                        webFull = false
+                    }
+                })
+            }
+        }
+
+        playing?.let { (m, t) -> VideoPlayerScreen(url = m, title = t, onBack = { playing = null }) }
+
+        reader?.let { (t, text) -> ReaderScreen(title = t, url = url, text = text, onBack = { reader = null }) }
+
+        if (showDownloads) DownloadsScreen(onBack = { showDownloads = false })
+
+        update?.let { info ->
+            Sheet(onDismiss = { update = null }) {
+                UpdateSheet(
+                    info = info,
+                    currentVersion = com.cfm.tx.browser.BuildConfig.VERSION_NAME,
+                    onDismiss = { update = null },
+                )
+            }
+        }
+
         if (showSettings) {
             SettingsScreen(
                 onBack = { showSettings = false },
@@ -513,66 +836,6 @@ fun BrowserScreen() {
             )
         }
 
-        if (showMedia) {
-            Sheet(onDismiss = { showMedia = false }) {
-                val list = controller.active()?.media.orEmpty()
-                val tab = controller.active()
-                MenuRow(Icons.Outlined.DesktopWindows, "网页内全屏（用站点自己的播放器）") {
-                    showMedia = false
-                    val w = tab?.web
-                    if (w == null) {
-                        tip = "当前没有打开的页面"
-                    } else {
-                        scope.launch {
-                            if (w.promoteVideo()) {
-                                webFull = true
-                            } else {
-                                tip = "这一页没有可接管的视频，换个页面或直接点站点自己的播放键"
-                            }
-                        }
-                    }
-                }
-                if (list.isEmpty()) {
-                    Text("这一页还没嗅到视频直链，等页面里的播放器加载一下再看。", style = T.sub.copy(color = C.text3), modifier = Modifier.padding(16.dp))
-                }
-                list.forEach { m ->
-                    MenuRow(Icons.Outlined.PlayCircle, m.substringAfterLast('/').take(48).ifBlank { m.take(48) }) {
-                        playing = m to (controller.active()?.displayTitle.orEmpty())
-                        showMedia = false
-                    }
-                }
-            }
-        }
-
-        if (webFull) {
-            controller.active()?.web?.let { w ->
-                WebVideoOverlay(web = w, onExit = {
-                    scope.launch {
-                        w.restoreVideo()
-                        webFull = false
-                    }
-                })
-            }
-        }
-
-        playing?.let { (m, t) ->
-            VideoPlayerScreen(url = m, title = t, onBack = { playing = null })
-        }
-
-        reader?.let { (t, text) ->
-            ReaderScreen(title = t, url = url, text = text, onBack = { reader = null })
-        }
-
-        if (showDownloads) {
-            DownloadsScreen(onBack = { showDownloads = false })
-        }
-
-        update?.let { info ->
-            Sheet(onDismiss = { update = null }) {
-                UpdateSheet(info = info, currentVersion = com.cfm.tx.browser.BuildConfig.VERSION_NAME, onDismiss = { update = null })
-            }
-        }
-
         if (showAi) {
             AiScreen(
                 web = active?.web,
@@ -590,8 +853,8 @@ fun BrowserScreen() {
             LibraryScreen(
                 startTab = libraryTab,
                 onBack = { libraryTab = -1 },
-                onOpen = { url ->
-                    controller.loadInActive(url)
+                onOpen = { u ->
+                    controller.loadInActive(u)
                     libraryTab = -1
                 },
             )
@@ -599,13 +862,78 @@ fun BrowserScreen() {
     }
 }
 
+/** 只让这一层跟着进度重组，网页那边不动 */
 @Composable
-private fun BottomAction(icon: ImageVector, label: String, enabled: Boolean = true, onClick: () -> Unit) {
+private fun SwipeLayer(state: androidx.compose.runtime.MutableState<SwipeUi?>) {
+    val s = state.value ?: return
+    SwipePreview(s)
+}
+
+/** 侧滑时那张预览小卡：跟着手指从屏幕边缘滑进来 */
+@Composable
+private fun SwipePreview(s: SwipeUi) {
+    val f = s.progress.coerceIn(0f, 1f)
+    val cardW = 128.dp
+    val slide = cardW * (1f - f)
+    Box(Modifier.fillMaxSize()) {
+        // 边缘色条：拖得越多越亮
+        Box(
+            Modifier
+                .align(if (s.back) Alignment.CenterStart else Alignment.CenterEnd)
+                .width((3 + 3 * f).dp)
+                .fillMaxHeight()
+                .background(C.accent.copy(alpha = 0.35f + 0.45f * f)),
+        )
+        Column(
+            Modifier
+                .align(if (s.back) Alignment.CenterStart else Alignment.CenterEnd)
+                .offset(x = if (s.back) -slide else slide)
+                .width(cardW)
+                .glass(radius = 16.dp, fill = C.glassStrong)
+                .padding(6.dp),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(150.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(C.bg),
+            ) {
+                s.thumb?.let {
+                    Image(
+                        bitmap = it.asImageBitmap(),
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                    )
+                }
+            }
+            Spacer(Modifier.height(5.dp))
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    if (s.back) Icons.Outlined.ArrowBack else Icons.Outlined.ArrowForward,
+                    null,
+                    tint = C.accent,
+                    modifier = Modifier.size(14.dp),
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    if (s.back) "松开回退" else "松开前进",
+                    style = T.foot.copy(color = C.accent),
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BottomAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean = true, onClick: () -> Unit) {
     Box(
-        Modifier
-            .size(48.dp)
-            .clip(CircleShape)
-            .press(enabled = enabled, onClick = onClick),
+        Modifier.size(48.dp).press(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -619,12 +947,7 @@ private fun BottomAction(icon: ImageVector, label: String, enabled: Boolean = tr
 
 @Composable
 fun Sheet(onDismiss: () -> Unit, content: @Composable () -> Unit) {
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(C.scrim)
-            .press(onClick = onDismiss),
-    ) {
+    Box(Modifier.fillMaxSize().background(C.scrim).press(onClick = onDismiss)) {
         Column(
             Modifier
                 .align(Alignment.BottomCenter)
@@ -640,12 +963,17 @@ fun Sheet(onDismiss: () -> Unit, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun MenuRow(icon: ImageVector, label: String, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun MenuRowPublic(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
     Row(
         Modifier
             .fillMaxWidth()
             .press(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .padding(horizontal = 22.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -658,17 +986,23 @@ private fun MenuRow(icon: ImageVector, label: String, enabled: Boolean = true, o
         Text(
             label,
             style = T.body.copy(color = if (enabled) C.text else C.text3.copy(alpha = 0.4f)),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
 
 @Composable
-private fun ErrorOverlay(msg: String, url: String, onRetry: () -> Unit, onChrome: () -> Unit) {
+private fun ErrorOverlay(
+    msg: String,
+    url: String,
+    code: Int,
+    onRetry: () -> Unit,
+    onCopy: () -> Unit,
+    onSearch: () -> Unit,
+) {
     Column(
-        Modifier
-            .fillMaxSize()
-            .background(C.bg)
-            .padding(24.dp),
+        Modifier.fillMaxSize().background(C.bg).padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -677,13 +1011,56 @@ private fun ErrorOverlay(msg: String, url: String, onRetry: () -> Unit, onChrome
         Text(url, style = T.foot, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(6.dp))
         Text(msg, style = T.sub.copy(color = C.text2), textAlign = TextAlign.Center)
-        Spacer(Modifier.height(16.dp))
+        val hint = errorHint(code, msg)
+        if (hint.isNotBlank()) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                hint,
+                style = T.foot.copy(color = C.text3, lineHeight = 16.sp),
+                textAlign = TextAlign.Center,
+            )
+        }
+        Spacer(Modifier.height(18.dp))
         Row {
             PrimaryButton("重试", onClick = onRetry)
             Spacer(Modifier.width(10.dp))
-            GhostButton("换 Chrome 打开", icon = Icons.Outlined.OpenInBrowser, onClick = onChrome)
+            GhostButton("复制链接", icon = Icons.Outlined.ContentCopy, onClick = onCopy)
         }
+        Spacer(Modifier.height(10.dp))
+        GhostButton("搜一下这个地址", icon = Icons.Outlined.Search, onClick = onSearch)
     }
+}
+
+/** 把内核的英文错误码翻成能看懂的原因 */
+private fun errorHint(code: Int, msg: String): String = when {
+    code == -6 || msg.contains("CONNECTION_REFUSED") ->
+        "目标服务器拒绝了连接：站点可能已关停、限制所在地区，或被本地网络拦住了。"
+    code == -2 || msg.contains("HOST_LOOKUP") ->
+        "域名解析不出来：可能是拼写问题，或者这个域名在这条网络上被劫持。"
+    code == -8 || msg.contains("TIMEOUT") ->
+        "连接超时：站点响应太慢，或者网络当前不通。"
+    code == -102 || msg.contains("CONNECT") ->
+        "握手失败：证书有问题，或链路被中间设备截断。"
+    code == -106 || msg.contains("INTERNET_DISCONNECTED") ->
+        "手机当前没有可用网络。"
+    else -> ""
+}
+
+/** 打印当前页：系统打印面板里可以直接存成 PDF */
+private fun printPage(ctx: Context, web: WebView) {
+    val act = ctx as? Activity ?: return
+    val pm = act.getSystemService(Context.PRINT_SERVICE) as? android.print.PrintManager ?: return
+    val job = web.title.orEmpty().ifBlank { "HIMI 网页" }
+    runCatching {
+        val adapter = web.createPrintDocumentAdapter(job)
+        pm.print(job, adapter, android.print.PrintAttributes.Builder().build())
+    }
+}
+
+private fun copyText(ctx: Context, text: String) {
+    if (text.isBlank()) return
+    val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    cm.setPrimaryClip(ClipData.newPlainText("HIMI", text))
 }
 
 @Composable
@@ -706,7 +1083,7 @@ private fun TabsSheet(
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("标签（${tabs.size}）", style = T.h3, modifier = Modifier.weight(1f))
-                GhostButton("新建", icon = Icons.Outlined.Home, onClick = onNew)
+                GhostButton("新建", icon = Icons.Outlined.Add, onClick = onNew)
             }
             Spacer(Modifier.height(10.dp))
             LazyColumn(Modifier.fillMaxWidth().height(320.dp)) {
@@ -722,7 +1099,17 @@ private fun TabsSheet(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text(tab.displayTitle, style = T.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (tab.incognito) {
+                                    Text("无痕 · ", style = T.foot.copy(color = C.purple))
+                                }
+                                Text(
+                                    tab.displayTitle,
+                                    style = T.body,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                             Text(
                                 tab.url.substringAfter("://").ifBlank { "空白页" },
                                 style = T.foot,
@@ -739,20 +1126,6 @@ private fun TabsSheet(
                     }
                 }
             }
-        }
-    }
-}
-
-fun openInChrome(ctx: android.content.Context, url: String) {
-    try {
-        val intent = CustomTabsIntent.Builder().setShowTitle(true).build()
-        intent.intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        intent.launchUrl(ctx, Uri.parse(url))
-    } catch (e: Exception) {
-        try {
-            ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        } catch (e2: Exception) {
-            // 没有可用的外部浏览器
         }
     }
 }

@@ -1,6 +1,7 @@
 package com.cfm.tx.browser
 
 import android.content.Intent
+import android.graphics.Rect
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -42,6 +43,28 @@ class MainActivity : ComponentActivity() {
         }
 
         applyBarIcons()
+    }
+
+    /**
+     * 把屏幕左右两侧一条窄带从系统返回手势里让出来，交给网页容器做侧滑回退。
+     * 只在上网界面开启；进了设置、播放器这些全屏页就还回去，系统手势照常用。
+     */
+    fun setEdgeGestureExclusion(on: Boolean) {
+        val decor = window.decorView
+        decor.post {
+            if (!on) {
+                decor.systemGestureExclusionRects = emptyList()
+                return@post
+            }
+            val w = decor.width
+            val h = decor.height
+            if (w <= 0 || h <= 0) return@post
+            val edge = (22 * resources.displayMetrics.density).toInt()
+            decor.systemGestureExclusionRects = listOf(
+                Rect(0, 0, edge, h),
+                Rect(w - edge, 0, w, h),
+            )
+        }
     }
 
     /** 状态栏图标跟主题走：浅色底配深色图标 */

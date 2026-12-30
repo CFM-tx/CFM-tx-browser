@@ -33,6 +33,23 @@ class Store(ctx: Context) {
     /** 0 跟随系统 / 1 浅色 / 2 深色 */
     val themeMode = mutableStateOf(sp.getInt("theme_mode", 0))
 
+    /** 下载子目录：落在公共 Download/<名字>/ 下，空则用 HIMI */
+    val downloadDir = mutableStateOf(sp.getString("download_dir", "HIMI").orEmpty())
+
+    /** 页面默认缩放百分比：只缩放文字，不改布局 */
+    val pageZoom = mutableStateOf(sp.getInt("page_zoom", 100))
+
+    fun setDownloadDir(name: String) {
+        val clean = name.trim().trim('/', '\\').replace("..", "").ifBlank { "HIMI" }
+        downloadDir.value = clean
+        sp.edit().putString("download_dir", clean).apply()
+    }
+
+    fun setPageZoom(percent: Int) {
+        pageZoom.value = percent.coerceIn(50, 300)
+        sp.edit().putInt("page_zoom", pageZoom.value).apply()
+    }
+
     fun setThemeMode(mode: Int) {
         themeMode.value = mode
         sp.edit().putInt("theme_mode", mode).apply()

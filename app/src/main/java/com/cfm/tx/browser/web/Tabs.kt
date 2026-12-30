@@ -32,13 +32,17 @@ import java.net.URLEncoder
 private const val DESKTOP_UA =
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
 
+/** 长按网页拿到的命中信息：链接 / 图片 / 选中的文字 */
+data class HitInfo(val kind: String, val url: String?, val text: String?)
+
 /** 一个标签页：WebView 实例 + 供 Compose 读的状态 */
-class Tab(val id: Long, val web: WebView) {
+class Tab(val id: Long, val web: WebView, val incognito: Boolean = false) {
     var title by mutableStateOf("")
     var url by mutableStateOf("")
     var loading by mutableStateOf(false)
     var progress by mutableIntStateOf(0)
     var error by mutableStateOf<String?>(null)
+    var errorCode by mutableIntStateOf(0)
     var canBack by mutableStateOf(false)
     var canForward by mutableStateOf(false)
 
@@ -51,6 +55,9 @@ class Tab(val id: Long, val web: WebView) {
         urls.forEach { if (it.startsWith("http")) merged.add(it) }
         if (merged.size != media.size) media = merged.toList().takeLast(8)
     }
+
+    /** 侧滑预览用的缩略图，页面加载完时拍一张 */
+    var thumb: android.graphics.Bitmap? = null
 
     val blank: Boolean get() = url.isBlank()
     val displayTitle: String get() = title.ifBlank { url.substringAfter("://").substringBefore('/') }.ifBlank { "新标签" }
@@ -67,13 +74,16 @@ class TabsController(
     val tabs = mutableStateListOf<Tab>()
     var activeId by mutableLongStateOf(0L)
     var newWindowRequest by mutableStateOf<Tab?>(null)
+
+    /** 长按网页的回调，由界面层接手出浮层 */
+    var onLongPress: ((HitInfo) -> Unit)? = null
     private var seq = 1L
 
     fun active(): Tab? = tabs.firstOrNull { it.id == activeId } ?: tabs.firstOrNull()
 
-    fun newTab(url: String? = null, activate: Boolean = true): Tab {
+    fun newTab(url: String? = null, activate: Boolean = true, incognito: Boolean = false): Tab {
         val web = createWebView()
-        val tab = Tab(++seq, web)
+        val tab = Tab(++seq, web, incognito)
         attachClients(tab)
         tabs.add(tab)
         if (activate) activeId = tab.id
@@ -125,6 +135,11 @@ class TabsController(
             s.userAgentString = if (desktop) DESKTOP_UA else null
             tab.web.reload()
         }
+    }
+
+    /** 页面缩放：只改文字大小，不动布局，站点排版不会被撑坏 */
+    fun applyZoom(percent: Int) {
+        tabs.forEach { it.web.settings.textZoom = percent }
     }
 
     /** 网页底色跟主题走：浅色模式下别留一圈黑边 */
@@ -179,6 +194,7 @@ class TabsController(
             setSupportMultipleWindows(true)
             javaScriptCanOpenWindowsAutomatically = true
             if (store.desktopUa.value) userAgentString = DESKTOP_UA
+            textZoom = store.pageZoom.value
             if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
                 WebSettingsCompat.setAlgorithmicDarkeningAllowed(this, store.forceDark.value && !C.light)
             } else if (WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK)) {
@@ -192,6 +208,20 @@ class TabsController(
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
         web.setDownloadListener(downloadListener)
+        web.setOnLongClickListener {
+            val hit = web.hitTestResult
+            val extra = hit.extra?.trim().orEmpty()
+            val info = when (hit.type) {
+                WebView.HitTestResult.EDIT_TEXT_TYPE -> return@setOnLongClickListener false
+                WebView.HitTestResult.IMAGE_TYPE -> HitInfo("image", extra, null)
+                WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE ->
+                    if (isImageUrl(extra)) HitInfo("image", extra, null) else HitInfo("link", extra, null)
+                WebView.HitTestResult.SRC_ANCHOR_TYPE -> HitInfo("link", extra, null)
+                else -> HitInfo("none", null, null)
+            }
+            onLongPress?.invoke(info)
+            true
+        }
         return web
     }
 
@@ -229,6 +259,7 @@ class TabsController(
                 tab.url = url.orEmpty()
                 tab.loading = true
                 tab.error = null
+                tab.errorCode = 0
                 tab.canBack = view.canGoBack()
                 tab.canForward = view.canGoForward()
             }
@@ -239,7 +270,8 @@ class TabsController(
                 tab.title = view.title.orEmpty()
                 tab.canBack = view.canGoBack()
                 tab.canForward = view.canGoForward()
-                if (!tab.url.startsWith("about:")) store.addHistory(tab.title, tab.url)
+                if (!tab.incognito && !tab.url.startsWith("about:")) store.addHistory(tab.title, tab.url)
+                view.post { tab.thumb = com.cfm.tx.browser.web.Thumbs.capture(view) }
                 view.evaluateJavascript(SNIFF_JS) { raw ->
                     runCatching {
                         if (raw.isBlank() || raw == "null") return@runCatching
@@ -260,6 +292,7 @@ class TabsController(
             ) {
                 if (!request.isForMainFrame) return
                 tab.loading = false
+                tab.errorCode = error.errorCode
                 tab.error = "${error.description}（错误码 ${error.errorCode}）"
             }
         }
@@ -307,7 +340,10 @@ class TabsController(
                 .addRequestHeader("Cookie", CookieManager.getInstance().getCookie(url).orEmpty())
                 .setTitle(name)
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "HIMI/$name")
+                .setDestinationInExternalPublicDir(
+                    Environment.DIRECTORY_DOWNLOADS,
+                    "${store.downloadDir.value.ifBlank { "HIMI" }}/$name",
+                )
             val dm = ctx.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
             dm.enqueue(request)
             Toast.makeText(ctx, "开始下载：$name", Toast.LENGTH_SHORT).show()
@@ -371,6 +407,14 @@ private const val SNIFF_JS = """
   } catch (e) { return '[]'; }
 })()
 """
+
+/** 长按命中的是不是图片地址 */
+internal fun isImageUrl(url: String): Boolean {
+    val path = url.substringBefore('?').lowercase()
+    return path.endsWith(".jpg") || path.endsWith(".jpeg") || path.endsWith(".png") ||
+        path.endsWith(".webp") || path.endsWith(".gif") || path.endsWith(".bmp") ||
+        url.startsWith("data:image/")
+}
 
 /** 资源请求里能认出是视频的：按扩展名判断，避免把普通接口当视频 */
 internal fun isMediaUrl(url: String): Boolean {

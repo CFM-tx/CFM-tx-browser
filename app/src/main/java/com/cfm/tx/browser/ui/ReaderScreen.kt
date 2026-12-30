@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.cfm.tx.browser.browserApp
 import com.cfm.tx.browser.ui.theme.C
 import com.cfm.tx.browser.ui.theme.T
 
@@ -86,17 +87,28 @@ fun ReaderScreen(
     }
 }
 
-/** 下载管理：读系统 DownloadManager 的任务，进度实时刷 */
+/** 下载管理：读系统 DownloadManager，能看进度、打开文件、删任务、看保存路径 */
 @Composable
 fun DownloadsScreen(onBack: () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    val store = ctx.browserApp.store
     val dm = remember { ctx.getSystemService(android.app.DownloadManager::class.java) }
     var rows by remember { mutableStateOf(listOf<DownloadRow>()) }
+    var tip by remember { mutableStateOf<String?>(null) }
+    val dir = store.downloadDir.value.ifBlank { "HIMI" }
+    val path = com.cfm.tx.browser.web.downloadPathOf(dir)
 
     androidx.compose.runtime.LaunchedEffect(Unit) {
         while (true) {
-            rows = queryDownloads(dm)
+            rows = queryDownloads(dm, dir)
             kotlinx.coroutines.delay(1000)
+        }
+    }
+
+    androidx.compose.runtime.LaunchedEffect(tip) {
+        if (tip != null) {
+            kotlinx.coroutines.delay(1800)
+            tip = null
         }
     }
 
@@ -106,11 +118,49 @@ fun DownloadsScreen(onBack: () -> Unit) {
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        TopBar("下载", subtitle = "存到 Download/HIMI", onBack = onBack)
+        TopBar("下载", subtitle = "保存在 Download/$dir", onBack = onBack)
+
+        // 保存位置：一眼能看到、能复制
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+                .glass(radius = 14.dp, fill = C.glassSoft)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("保存位置", style = T.foot)
+                Text(
+                    path,
+                    style = T.monoSmall,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                "复制",
+                style = T.sub.copy(color = C.accent),
+                modifier = Modifier.press {
+                    val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                        as android.content.ClipboardManager
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("HIMI", path))
+                    tip = "路径已复制"
+                },
+            )
+        }
+
+        tip?.let {
+            Text(
+                it,
+                style = T.foot.copy(color = C.accent),
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+            )
+        }
 
         if (rows.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("还没有下载任务", style = T.sub.copy(color = C.text3))
+                Text("下载列表是空的，长按网页里的图片或点站点上的下载链接就会进来", style = T.sub.copy(color = C.text3))
             }
             return@Column
         }
@@ -149,17 +199,38 @@ fun DownloadsScreen(onBack: () -> Unit) {
                                 )
                             }
                         }
-                        if (row.status == android.app.DownloadManager.STATUS_SUCCESSFUL) {
-                            Spacer(Modifier.height(10.dp))
-                            GhostButton("打开") {
-                                runCatching {
-                                    ctx.startActivity(
-                                        android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
-                                            setDataAndType(row.uri, row.mime)
-                                            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                        },
-                                    )
+                        Spacer(Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (row.status == android.app.DownloadManager.STATUS_SUCCESSFUL) {
+                                GhostButton("打开") {
+                                    val uri = row.uri
+                                    if (uri == null) {
+                                        tip = "找不到文件，可能已被移动"
+                                    } else {
+                                        runCatching {
+                                            ctx.startActivity(
+                                                android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                                                    setDataAndType(uri, row.mime)
+                                                    addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                },
+                                            )
+                                        }.onFailure { tip = "没有能打开这种文件的应用" }
+                                    }
                                 }
+                            }
+                            if (row.remoteUrl.isNotBlank()) {
+                                GhostButton("复制链接") {
+                                    val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                                        as android.content.ClipboardManager
+                                    cm.setPrimaryClip(
+                                        android.content.ClipData.newPlainText("HIMI", row.remoteUrl),
+                                    )
+                                    tip = "链接已复制"
+                                }
+                            }
+                            GhostButton("删除") {
+                                runCatching { dm.remove(row.id) }
+                                rows = rows.filterNot { it.id == row.id }
                             }
                         }
                     }
@@ -179,9 +250,12 @@ data class DownloadRow(
     val mime: String,
     val uri: android.net.Uri?,
     val statusText: String,
+    val remoteUrl: String = "",
+    val dir: String = "",
 )
 
-private fun queryDownloads(dm: android.app.DownloadManager): List<DownloadRow> {
+/** 只列本应用那个子目录里的任务，别的 App 下的东西不混进来 */
+private fun queryDownloads(dm: android.app.DownloadManager, dir: String): List<DownloadRow> {
     val out = mutableListOf<DownloadRow>()
     val cursor = dm.query(android.app.DownloadManager.Query()) ?: return out
     cursor.use { c ->
@@ -193,6 +267,8 @@ private fun queryDownloads(dm: android.app.DownloadManager): List<DownloadRow> {
             val total = c.getLong(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
             val mime = c.getString(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_MEDIA_TYPE)).orEmpty()
             val label = c.getString(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_LOCAL_URI)).orEmpty()
+            val remote = c.getString(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_URI)).orEmpty()
+            if (label.isNotBlank() && !label.contains("/$dir/")) continue
             out.add(
                 DownloadRow(
                     id = id,
@@ -201,7 +277,7 @@ private fun queryDownloads(dm: android.app.DownloadManager): List<DownloadRow> {
                     done = done,
                     total = total,
                     mime = mime.ifBlank { "application/octet-stream" },
-                    uri = dm.getUriForDownloadedFile(id),
+                    uri = runCatching { dm.getUriForDownloadedFile(id) }.getOrNull(),
                     statusText = when (status) {
                         android.app.DownloadManager.STATUS_PENDING -> "排队中"
                         android.app.DownloadManager.STATUS_RUNNING ->
@@ -211,6 +287,8 @@ private fun queryDownloads(dm: android.app.DownloadManager): List<DownloadRow> {
                         android.app.DownloadManager.STATUS_SUCCESSFUL -> "已完成 · ${fmtSize(total)} · $label"
                         else -> "失败（码 $status）"
                     },
+                    remoteUrl = remote,
+                    dir = dir,
                 ),
             )
         }
