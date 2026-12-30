@@ -20,8 +20,8 @@ android {
         applicationId = "com.cfm.tx.browser"
         minSdk = 26
         targetSdk = 35
-        versionCode = 17
-        versionName = "1.6.9"
+        versionCode = 18
+        versionName = "1.7.0"
         vectorDrawables { useSupportLibrary = true }
     }
 

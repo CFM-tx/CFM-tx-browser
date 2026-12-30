@@ -23,9 +23,11 @@ chk "书签与历史记录仍在" 1 "grep -c '书签与历史记录' $MENU"
 # 3) 设置页没有空实现的行（点进去什么都没发生的死入口）
 chk "设置页无空 onClick 行" 0 "grep -c 'arrow = false) {}' $SET"
 
-# 4) 更新通道：局域网 + 两道公网镜像齐备，且镜像会把 apkUrl 改道
-chk "更新镜像与代理常量" 2 "grep -c 'const val GIT_MIRROR\|const val GIT_PROXY' app/src/main/java/com/cfm/tx/browser/update/Updater.kt"
-chk "镜像改道 apkUrl" 1 "grep -c 'throughMirror(rawApk' app/src/main/java/com/cfm/tx/browser/update/Updater.kt"
+# 4) 更新只走 Git：一条 raw + 一条镜像，没有代理改道，没有内网地址
+UP=app/src/main/java/com/cfm/tx/browser/update/Updater.kt
+chk "只有 raw + 镜像两条 Git 清单" 2 "grep -c 'const val GIT_FEED\|const val GIT_MIRROR' $UP"
+chk "没有代理改道" 0 "grep -c 'GIT_PROXY\|throughMirror' $UP"
+chk "没有内网地址" 0 "grep -c '192.168\|8099' $UP"
 
 # 5) 液态玻璃：浮层不许再自写 C.sheet / C.glass 的 glass 调用
 chk "菜单用液态玻璃" 2 "grep -c 'liquidGlass' $MENU"

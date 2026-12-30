@@ -19,6 +19,7 @@ class BrowserApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        com.cfm.tx.browser.AppLog.init(this)
         store = Store(this)
         tabs = TabsController(this, store)
         ai = AiSettings(this)

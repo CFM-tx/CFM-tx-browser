@@ -203,10 +203,7 @@ fun BrowserScreen() {
 
     LaunchedEffect(Unit) {
         runCatching {
-            com.cfm.tx.browser.update.Updater.check(
-                store.updateSource.value,
-                com.cfm.tx.browser.BuildConfig.VERSION_CODE,
-            )
+            com.cfm.tx.browser.update.Updater.check(com.cfm.tx.browser.BuildConfig.VERSION_CODE)
         }.onSuccess { info -> if (info != null) update = info }
     }
 
@@ -994,17 +991,14 @@ fun BrowserScreen() {
                     showSettings = false
                     scope.launch {
                         runCatching {
-                            com.cfm.tx.browser.update.Updater.check(
-                                store.updateSource.value,
-                                com.cfm.tx.browser.BuildConfig.VERSION_CODE,
-                            )
+                            com.cfm.tx.browser.update.Updater.check(com.cfm.tx.browser.BuildConfig.VERSION_CODE)
                         }
                             .onSuccess { info ->
                                 if (info != null) {
                                     update = info
                                 } else {
                                     update = null
-                                    tip = "已是最新版本"
+                                    tip = "已是最新版本 ${com.cfm.tx.browser.BuildConfig.VERSION_NAME}"
                                 }
                             }
                             .onFailure { tip = it.message ?: "检查更新失败" }

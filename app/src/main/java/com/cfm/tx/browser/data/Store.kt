@@ -115,13 +115,6 @@ class Store(ctx: Context) {
         sp.edit().putBoolean("keep_awake", on).apply()
     }
 
-    val updateSource = mutableStateOf(sp.getInt("update_source", 0))
-
-    fun setUpdateSource(id: Int) {
-        updateSource.value = id
-        sp.edit().putInt("update_source", id).apply()
-    }
-
     fun setDownloadDir(name: String) {
         val clean = name.trim().trim('/', '\\').replace("..", "").ifBlank { "HIMI" }
         downloadDir.value = clean

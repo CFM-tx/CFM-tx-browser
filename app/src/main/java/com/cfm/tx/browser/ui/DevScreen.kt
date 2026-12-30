@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.AnnotatedString
 import com.cfm.tx.browser.BuildConfig
 import com.cfm.tx.browser.browserApp
 import com.cfm.tx.browser.ui.theme.C
@@ -41,6 +42,7 @@ fun DevScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
     val app = ctx.browserApp
     val store = app.store
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
 
     Column(
         Modifier
@@ -135,7 +137,7 @@ fun DevScreen(onBack: () -> Unit) {
                 )
             }
 
-            // 更新源
+            // 本地日志
             Spacer(Modifier.height(14.dp))
             Column(
                 Modifier
@@ -143,16 +145,28 @@ fun DevScreen(onBack: () -> Unit) {
                     .glass(radius = 20.dp, fill = C.glass)
                     .padding(16.dp),
             ) {
-                Text("更新源", style = T.h3)
-                Spacer(Modifier.height(10.dp))
-                KeyValueRow("局域网", com.cfm.tx.browser.update.Updater.LAN_FEED)
-                KeyValueRow("Git", com.cfm.tx.browser.update.Updater.GIT_FEED)
-                KeyValueRow("镜像", com.cfm.tx.browser.update.Updater.GIT_MIRROR)
-                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("本地日志", style = T.h3, modifier = Modifier.weight(1f))
+                    Text(com.cfm.tx.browser.AppLog.sizeText(), style = T.foot.copy(color = C.text3))
+                }
+                Spacer(Modifier.height(6.dp))
                 Text(
-                    "地址只在这里显示，普通设置页不暴露。渠道选择在「关于 → 更新来源」。",
-                    style = T.foot.copy(lineHeight = 17.sp),
+                    "只写在手机本地（files/logs，每 3 天自动清空一次），不上传任何地方。",
+                    style = T.foot.copy(lineHeight = 17.sp, color = C.text3),
                 )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    com.cfm.tx.browser.AppLog.tail(24),
+                    style = T.monoSmall.copy(lineHeight = 16.sp),
+                )
+                Spacer(Modifier.height(10.dp))
+                Row {
+                    GhostButton("复制最近 200 行") {
+                        clipboard.setText(AnnotatedString(com.cfm.tx.browser.AppLog.tail(200)))
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    GhostButton("清空日志") { com.cfm.tx.browser.AppLog.clear() }
+                }
             }
 
             Spacer(Modifier.height(24.dp))

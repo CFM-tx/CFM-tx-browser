@@ -508,7 +508,6 @@ private fun QField(label: String, value: String, hint: String, mask: Boolean = f
 private fun AboutPage(onBack: () -> Unit, onCheckUpdate: () -> Unit, onOpenDev: () -> Unit) {
     val ctx = LocalContext.current
     val store = ctx.browserApp.store
-    val channels = com.cfm.tx.browser.update.UpdateChannel.entries
 
     QPage(title = "关于", onBack = onBack) {
         Column(Modifier.padding(horizontal = 22.dp, vertical = 18.dp)) {
@@ -535,20 +534,6 @@ private fun AboutPage(onBack: () -> Unit, onCheckUpdate: () -> Unit, onOpenDev: 
                 val send = Intent(Intent.ACTION_SEND).setType("text/plain")
                     .putExtra(Intent.EXTRA_TEXT, "HiMi 浏览器 ${BuildConfig.VERSION_NAME}，自用轻量浏览器")
                 ctx.startActivity(Intent.createChooser(send, "分享"))
-            }
-        }
-
-        QSection("更新来源")
-        QGroup {
-            channels.forEachIndexed { i, ch ->
-                if (i > 0) QDivider()
-                QRow(
-                    icon = null,
-                    title = ch.label,
-                    subtitle = ch.desc,
-                    value = if (com.cfm.tx.browser.update.UpdateChannel.of(store.updateSource.value) == ch) "当前" else null,
-                    arrow = false,
-                ) { store.setUpdateSource(ch.id) }
             }
         }
 

@@ -50,8 +50,7 @@ fun UpdateSheet(info: UpdateInfo, currentVersion: String, onDismiss: () -> Unit)
         Text("发现新版本 ${info.versionName}", style = T.h2)
         Spacer(Modifier.height(4.dp))
         Text(
-            "当前 $currentVersion · 新包 ${(info.size / 1024f / 1024f).let { "%.1f MB".format(it) }}" +
-                (if (info.channel.isNotBlank()) " · 来自${info.channel}" else ""),
+            "当前 $currentVersion · 新包 ${(info.size / 1024f / 1024f).let { "%.1f MB".format(it) }}",
             style = T.foot,
         )
         if (info.notes.isNotBlank()) {

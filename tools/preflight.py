@@ -2,6 +2,7 @@
 # 发包前逻辑核对：把审计里的条目写成按函数切片的断言，逐条打印命中行。
 # 用法： python3 tools/preflight.py [--root .]
 import argparse
+import json
 import os
 import re
 import sys
@@ -289,6 +290,62 @@ def main():
     ch = slice_block(store, "fun clearHistorySince(")[0]
     rows = hits(ch, lineof(store, store.find("fun clearHistorySince(")), r"cutoff <= 0L")
     must(len(rows) == 1, "P2 clearHistorySince(≤0) 语义写明（range=全部 时清空）", rows)
+
+    # ---- 3 发包与日志策略 ----
+    up = read("app/src/main/java/com/cfm/tx/browser/update/Updater.kt")
+    no_lan = [n for n in ["LAN_FEED", "192.168.1.213", "8099", "UpdateChannel.LAN"] if n in up]
+    must(not no_lan, "3 更新只认 Git，本地源彻底移除", no_lan)
+    must("GIT_PROXY" not in up and "throughMirror" not in up,
+         "3b 没有镜像改道：apkUrl 一律用清单里的 Git 地址", [])
+    must(up.count('"https://raw.githubusercontent.com/CFM-tx/CFM-tx-browser') == 1,
+         "3b2 只留 GIT_FEED 一条 raw 清单地址", [])
+
+    st = read("app/src/main/java/com/cfm/tx/browser/ui/SettingsScreen.kt")
+    must("更新来源" not in st, "3c 设置页不再露出更新来源与接口地址", [])
+    must("版本检查更新" in st, "3d 关于页保留「版本检查更新」按钮", [])
+
+    dv = read("app/src/main/java/com/cfm/tx/browser/ui/DevScreen.kt")
+    leak = [n for n in ["Updater.GIT_FEED", "Updater.GIT_PROXY", "Updater.GIT_MIRROR", "Updater.LAN_FEED"] if n in dv]
+    must(not leak, "3e 开发者页不再显示发包接口地址", leak)
+
+    lg = read("app/src/main/java/com/cfm/tx/browser/Logging.kt")
+    must("object AppLog" in lg and '"logs"' in lg, "3f 日志落本地 files/logs 按天切分", [])
+    must("http" not in lg and "OkHttp" not in lg, "3g 日志不联网不上传", [])
+    must("UncaughtExceptionHandler" in lg, "3h 崩溃也写本地日志", [])
+    must("KEEP_DAYS = 3" in lg, "3j 日志保留 3 天（每三天清空一次）", [])
+    must("AppLog.init" in read("app/src/main/java/com/cfm/tx/browser/BrowserApp.kt"), "3i 启动时初始化日志", [])
+
+    # ---- 4 新规：全工程不留 8099 / update_source / 渠道枚举；清单 apkUrl 必须是 Git 域名 ----
+    scan_ext = (".kt", ".kts", ".sh", ".ps1", ".md", ".json", ".gradle", ".properties")
+    banned = {"8099": [], "update_source": [], "UpdateChannel": [], "publish-lan": []}
+    for root, _, fs in os.walk("."):
+        if "/.git" in root or "/build" in root or "/.gradle" in root:
+            continue
+        for f in fs:
+            if not f.endswith(scan_ext):
+                continue
+            fp = os.path.join(root, f)
+            if fp.startswith("./release/"):
+                continue
+            try:
+                txt = open(fp, encoding="utf-8", errors="ignore").read()
+            except Exception:
+                continue
+            for k in banned:
+                if k in txt:
+                    banned[k].append(fp)
+    for k, hits_ in banned.items():
+        must(not hits_, "4 全工程搜不到 %s" % k, hits_[:4])
+
+    feed = json.load(open("release/latest.json", encoding="utf-8"))
+    must(feed.get("apkUrl", "").startswith("https://raw.githubusercontent.com/CFM-tx/CFM-tx-browser/"),
+         "4b latest.json 的 apkUrl 是 Git 域名", [feed.get("apkUrl", "")])
+    must("LAN_FEED" not in up and "192.168" not in up, "4c 更新端没有局域网源与内网地址", [])
+
+    must(("KEEP_DAYS = 3" in lg) and ("fun prune(" in lg) and ("\"logs\"" in lg or '"logs"' in lg),
+         "5 日志保留 3 天并启动/跨天清理", [])
+    must("putExtra" not in lg and "upload" not in lg.lower() and "socket" not in lg.lower(),
+         "5b 日志没有任何上传调用", [])
 
     print()
     print("=" * 72)
