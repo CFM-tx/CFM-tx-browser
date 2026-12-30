@@ -38,6 +38,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Article
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Home
@@ -47,10 +48,13 @@ import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Update
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -533,6 +537,8 @@ private fun QField(label: String, value: String, hint: String, mask: Boolean = f
 private fun AboutPage(onBack: () -> Unit, onCheckUpdate: () -> Unit, onOpenDev: () -> Unit) {
     val ctx = LocalContext.current
     val store = ctx.browserApp.store
+    var showMig by remember { mutableStateOf(false) }
+    var showLic by remember { mutableStateOf(false) }
 
     QPage(title = "关于", onBack = onBack) {
         var taps by remember { mutableIntStateOf(0) }
@@ -577,7 +583,26 @@ private fun AboutPage(onBack: () -> Unit, onCheckUpdate: () -> Unit, onOpenDev: 
 
         QSection("内核")
         QGroup {
-            QRow(null, "内核版本", value = "System WebView " + WebSettings.getDefaultUserAgent(ctx).substringAfter("Chrome/").substringBefore(' '), arrow = false, static = true)
+            QRow(
+                null,
+                "内核版本",
+                subtitle = "GeckoView 迁移准备中，当前仍为系统 WebView",
+                value = "System WebView " + WebSettings.getDefaultUserAgent(ctx).substringAfter("Chrome/").substringBefore(' '),
+                arrow = false,
+                static = true,
+            )
+            QDivider()
+            QRow(
+                Icons.Outlined.Science,
+                "内核迁移",
+                subtitle = "GeckoView 适配进度、体积与通道约束",
+            ) { showMig = true }
+            QDivider()
+            QRow(
+                Icons.Outlined.Article,
+                "开源许可",
+                subtitle = "第三方组件、许可证与来源声明",
+            ) { showLic = true }
         }
 
         if (store.devUnlocked.value) {
@@ -589,7 +614,59 @@ private fun AboutPage(onBack: () -> Unit, onCheckUpdate: () -> Unit, onOpenDev: 
 
         Spacer(Modifier.height(120.dp))
     }
+
+    if (showMig) {
+        AboutInfoDialog(
+            title = "GeckoView 迁移进度",
+            body = MIGRATION_NOTICE,
+            onDismiss = { showMig = false },
+        )
+    }
+    if (showLic) {
+        AboutInfoDialog(
+            title = "开源许可与声明",
+            body = LICENSE_NOTICE,
+            onDismiss = { showLic = false },
+        )
+    }
 }
+
+/** 关于页通用说明弹窗：可滚动长文本，避免小屏截断。 */
+@Composable
+private fun AboutInfoDialog(title: String, body: String, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title, style = T.body) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(body, style = T.sub.copy(color = C.text2))
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("知道了") }
+        },
+    )
+}
+
+private const val MIGRATION_NOTICE =
+    "本版本仍使用系统 WebView（Chromium）内核，GeckoView 尚未默认启用，因此不是内核替换版。\n\n" +
+    "已完成：\n" +
+    "· 盘点全部 WebView 调用面（标签、下载、视频、AI 桥、书签、设置等）\n" +
+    "· 评估 GeckoView 稳定版的 ABI 体积与 minSdk（26）\n" +
+    "· 形成 BrowserEngine 抽象与分阶段迁移方案（见仓库 docs/geckoview-migration.md）\n\n" +
+    "仍在适配：\n" +
+    "· 异步 GeckoResult 与 JS 桥 MessageDelegate\n" +
+    "· 下载、Cookie、打印、长按菜单、新窗口、截图、视频嗅探等\n" +
+    "· 暂无真机/模拟器运行验证，需先做 arm64-only 最小可用版\n\n" +
+    "体积与通道约束：arm64 仅 libxul.so 约 149MB，全 ABI 更大；现有 Git raw 更新通道对单文件有大小限制，需先解决 ABI 分包、压缩或改用 Release 附件分发。"
+
+private const val LICENSE_NOTICE =
+    "HiMi 浏览器为个人自用项目，未声明开源许可证。本次迁移准备未移植 AxTVBrowser、TV Bro 等第三方代码；如后续引入，将在本页与 THIRD_PARTY_NOTICES.md 逐项保留版权、许可证、来源与修改说明。\n\n" +
+    "本版本实际打包的第三方组件（均为 Apache License 2.0，完整清单见 THIRD_PARTY_NOTICES.md）：\n" +
+    "· AndroidX Core、Lifecycle、Activity、Browser、WebKit、Media3\n" +
+    "· Jetpack Compose、Material 3、Material Icons Extended\n" +
+    "· OkHttp 4.12.0、Kotlinx Coroutines、Kotlin 标准库\n\n" +
+    "GeckoView 目前仅完成调研，未在本版打包；正式引入后将在此补充其许可证（MPL 2.0）、来源与版本。"
 
 private fun android.content.Context.toastText(msg: String) {
     android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_SHORT).show()

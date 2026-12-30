@@ -25,3 +25,6 @@ release/
 
 # 本地隔离 Gradle 缓存
 /.gradle-home/
+
+# GeckoView 调研 AAR（约 240MB，不入库）
+.gv/
