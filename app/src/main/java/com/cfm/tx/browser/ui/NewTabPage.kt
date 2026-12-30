@@ -30,6 +30,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -70,6 +71,7 @@ fun NewTabPage(
     onManageBookmarks: () -> Unit,
     onManageHistory: () -> Unit,
     wallpaper: String = "",
+    onCustomize: () -> Unit = {},
     showSearch: Boolean = true,
     showShortcuts: Boolean = true,
     showRecent: Boolean = true,
@@ -214,6 +216,7 @@ fun NewTabPage(
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 GhostButton("书签", icon = Icons.Outlined.Bookmarks, onClick = onManageBookmarks)
+                GhostButton("自定义", icon = Icons.Outlined.Tune, onClick = onCustomize)
                 GhostButton("历史记录", icon = Icons.Outlined.History, onClick = onManageHistory)
             }
         }

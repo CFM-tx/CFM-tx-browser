@@ -232,9 +232,13 @@ class TabsController(
             val info = when (hit.type) {
                 WebView.HitTestResult.EDIT_TEXT_TYPE -> return@setOnLongClickListener false
                 WebView.HitTestResult.IMAGE_TYPE -> HitInfo("image", extra, null)
+                // 10/11 是 WebView 里视频元素的命中类型，公开常量在部分 SDK 上取不到，用数值判断
+                10, 11 -> if (isMediaUrl(extra) || extra.startsWith("http")) HitInfo("video", extra, null)
+                else HitInfo("none", null, null)
                 WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE ->
                     if (isImageUrl(extra)) HitInfo("image", extra, null) else HitInfo("link", extra, null)
-                WebView.HitTestResult.SRC_ANCHOR_TYPE -> HitInfo("link", extra, null)
+                WebView.HitTestResult.SRC_ANCHOR_TYPE ->
+                    if (isMediaUrl(extra)) HitInfo("video", extra, null) else HitInfo("link", extra, null)
                 else -> HitInfo("none", null, null)
             }
             onLongPress?.invoke(info)

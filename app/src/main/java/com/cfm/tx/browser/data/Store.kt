@@ -56,6 +56,22 @@ class Store(ctx: Context) {
     val homeRecent = mutableStateOf(sp.getBoolean("home_recent", true))
     val homeBookmarks = mutableStateOf(sp.getBoolean("home_bookmarks", true))
 
+    /** 每天自动换壁纸（取必应每日一图） */
+    val autoWallpaper = mutableStateOf(sp.getBoolean("auto_wallpaper", false))
+
+    /** 上次自动换壁纸的日期 yyyy-MM-dd */
+    val wallpaperDay = mutableStateOf(sp.getString("wallpaper_day", "").orEmpty())
+
+    fun setAutoWallpaper(on: Boolean) {
+        autoWallpaper.value = on
+        sp.edit().putBoolean("auto_wallpaper", on).apply()
+    }
+
+    fun setWallpaperDay(day: String) {
+        wallpaperDay.value = day
+        sp.edit().putString("wallpaper_day", day).apply()
+    }
+
     fun setWallpaper(uri: String) {
         wallpaperUri.value = uri
         sp.edit().putString("wallpaper_uri", uri).apply()

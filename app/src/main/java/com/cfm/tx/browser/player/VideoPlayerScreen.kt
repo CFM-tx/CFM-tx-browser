@@ -70,27 +70,68 @@ private val SPEEDS = listOf(0.75f, 1f, 1.25f, 1.5f, 2f)
  */
 @OptIn(UnstableApi::class)
 @Composable
-fun VideoPlayerScreen(url: String, title: String, onBack: () -> Unit) {
+fun VideoPlayerScreen(
+    url: String,
+    title: String,
+    pageUrl: String = "",
+    onBack: () -> Unit,
+    onFallback: (() -> Unit)? = null,
+) {
     val ctx = LocalContext.current
     val activity = ctx as? android.app.Activity
 
-    // 直链多半要求带 Referer/UA/Cookie：缺一样就会被站点当成盗链
-    val httpFactory = remember(url) {
+    // 直链多半要求带 Referer/UA/Cookie：缺一样就会被站点当成盗链。
+    // 三种组合依次重试：整页地址 → 站点根 → 只带 UA/Cookie。
+    var headerMode by remember(url) { mutableStateOf(0) }
+
+    val httpFactory = remember(url, pageUrl, headerMode) {
         val headers = HashMap<String, String>()
-        val cookie = CookieManager.getInstance().getCookie(url)
-        if (!cookie.isNullOrBlank()) headers["Cookie"] = cookie
-        runCatching {
-            val u = android.net.Uri.parse(url)
-            headers["Referer"] = "${u.scheme}://${u.host}/"
-            headers["Origin"] = "${u.scheme}://${u.host}"
+        val mediaHost = android.net.Uri.parse(url).host.orEmpty()
+        val pageHost = android.net.Uri.parse(pageUrl).host.orEmpty()
+
+        // Cookie 两个域都带上，站点的会话常常挂在页面域下
+        val cookie = listOf(pageUrl, url)
+            .mapNotNull { u -> CookieManager.getInstance().getCookie(u)?.takeIf { it.isNotBlank() } }
+            .distinct()
+            .joinToString("; ")
+        if (cookie.isNotBlank()) headers["Cookie"] = cookie
+
+        val pageOrigin = runCatching {
+            val u = android.net.Uri.parse(pageUrl.ifBlank { url })
+            "${u.scheme}://${u.host}"
+        }.getOrNull().orEmpty()
+
+        when (headerMode) {
+            // 参照网页地址本身，最贴近浏览器的真实请求
+            0 -> if (pageUrl.isNotBlank()) {
+                headers["Referer"] = pageUrl
+                headers["Origin"] = pageOrigin
+            } else if (mediaHost.isNotBlank()) {
+                headers["Referer"] = "https://$mediaHost/"
+                headers["Origin"] = "https://$mediaHost"
+            }
+            // 只留站点根，很多站只校验主域
+            1 -> {
+                val ref = pageOrigin.ifBlank { if (mediaHost.isNotBlank()) "https://$mediaHost" else "" }
+                if (ref.isNotBlank()) {
+                    headers["Referer"] = "$ref/"
+                    headers["Origin"] = ref
+                }
+            }
+            // 干脆不带 Referer，少数站反而放行
+            else -> Unit
         }
+        if (pageHost.isNotBlank() && pageHost != mediaHost && headerMode == 0) {
+            headers["X-Requested-With"] = "com.android.browser"
+        }
+
         DefaultHttpDataSource.Factory()
             .setUserAgent(WebSettings.getDefaultUserAgent(ctx))
             .setDefaultRequestProperties(headers)
             .setAllowCrossProtocolRedirects(true)
     }
 
-    val player = remember(url) {
+    val player = remember(url, headerMode) {
         val mediaSourceFactory = DefaultMediaSourceFactory(
             DefaultDataSource.Factory(ctx, httpFactory),
         )
@@ -102,6 +143,10 @@ fun VideoPlayerScreen(url: String, title: String, onBack: () -> Unit) {
                 prepare()
                 playWhenReady = true
             }
+    }
+
+    DisposableEffect(player) {
+        onDispose { runCatching { player.release() } }
     }
 
     var zoomFill by remember { mutableStateOf(false) }
@@ -131,7 +176,7 @@ fun VideoPlayerScreen(url: String, title: String, onBack: () -> Unit) {
     var seekPreview by remember { mutableStateOf<Long?>(null) }
     var errorText by remember { mutableStateOf<String?>(null) }
 
-    DisposableEffect(url) {
+    DisposableEffect(url, headerMode) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 playing = isPlaying
@@ -140,17 +185,23 @@ fun VideoPlayerScreen(url: String, title: String, onBack: () -> Unit) {
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_READY) {
                     duration = player.duration.coerceAtLeast(0)
+                    errorText = null
                 }
             }
 
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                errorText = when (error.errorCode) {
-                    androidx.media3.common.PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ->
-                        "站点拒绝了这次请求（可能带防盗链），可以回网页里直接播放"
-
-                    androidx.media3.common.PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ->
-                        "这个格式播放器不认，换一个源试试"
-
+                val badHttp = error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ||
+                    error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE
+                if (badHttp && headerMode < 2) {
+                    // 自动换一种请求方式再试，用户不用动
+                    errorText = "站点拒绝了这次请求，正在换一种方式重试（${headerMode + 2}/3）"
+                    headerMode += 1
+                    return
+                }
+                errorText = when {
+                    badHttp -> "站点拒绝了这次请求（带了防盗链），可以回网页里直接播放"
+                    error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ->
+                        "这个格式播放器不认，回网页里播放更稳"
                     else -> "播放失败：${error.errorCodeName}"
                 }
             }
@@ -261,15 +312,45 @@ fun VideoPlayerScreen(url: String, title: String, onBack: () -> Unit) {
                                 .padding(horizontal = 16.dp, vertical = 8.dp),
                         )
                     }
-                    errorText?.let {
-                        Text(
-                            it,
-                            style = T.sub.copy(color = Color(0xFFFF9F0A), lineHeight = 20.sp),
-                            modifier = Modifier
+                    errorText?.let { msg ->
+                        Column(
+                            Modifier
                                 .padding(horizontal = 28.dp, vertical = 90.dp)
                                 .glass(radius = 16.dp, fill = Color(0x88000000))
                                 .padding(16.dp),
-                        )
+                        ) {
+                            Text(
+                                msg,
+                                style = T.sub.copy(color = Color(0xFFFF9F0A), lineHeight = 20.sp),
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                Text(
+                                    "再试一次",
+                                    style = T.sub.copy(color = Color.White),
+                                    modifier = Modifier
+                                        .glass(radius = 18.dp, fill = Color(0x33FFFFFF))
+                                        .press {
+                                            headerMode = 0
+                                            runCatching {
+                                                player.prepare()
+                                                player.play()
+                                            }
+                                        }
+                                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                                )
+                                if (onFallback != null) {
+                                    Text(
+                                        "回网页里播放",
+                                        style = T.sub.copy(color = Color.White),
+                                        modifier = Modifier
+                                            .glass(radius = 18.dp, fill = Color(0x33FFFFFF))
+                                            .press { onFallback() }
+                                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 

@@ -1,41 +1,17 @@
 {
-  "versionName": "1.6.1",
-  "versionCode": 9,
-  "apkUrl": "https://raw.githubusercontent.com/CFM-tx/CFM-tx-browser/main/release/HIMI-Browser-1.6.1.apk",
-  "size": 14202667,
-  "sha256": "75c9ce0bc6506b986e96c7e3c79da08590bfb99cb13bcb1e78a62fb8d6f20d47",
-  "notes": "这一版把界面与交互拉齐到统一规范：文案、标签页网格、删除浏览数据页、新标签页壁纸与自定义、全局触感，开发者选项藏进关于连点。",
-  "changelog": [
-    {
-      "title": "统一规范",
-      "items": [
-        "文案按浏览器通用叫法统一：新建标签页/无痕标签页/历史记录/下载内容/添加书签/移除书签/当前网页/桌面版网站/网页强制深色",
-        "设置页收敛：更新并入关于且不显示网址，删除浏览数据与本机首页改为入口卡"
-      ]
-    },
-    {
-      "title": "标签页与数据",
-      "items": [
-        "标签页改全屏网格：缩略图卡片、数量徽标、列表/网格切换、关闭全部",
-        "新增删除浏览数据页：五档时间范围 + 浏览记录/Cookie/缓存/标签页/网站设置分项删除"
-      ]
-    },
-    {
-      "title": "新标签页",
-      "items": [
-        "支持换壁纸（相册选图，铺满裁切，自动压底色保证可读）",
-        "可选显示搜索框、常用网站、最近访问的网站、书签；常用网站可增删与恢复默认"
-      ]
-    },
-    {
-      "title": "触感与开发者",
-      "items": [
-        "全 App 统一触感：轻按/切换/确认/长按/错误五档，强度三档可调",
-        "开发者选项隐藏入口：设置→关于连点 7 次进入，集中放触感、内核信息、更新源地址"
-      ]
-    }
-  ],
+  "versionName": "1.6.2",
+  "versionCode": 10,
+  "apkUrl": "https://raw.githubusercontent.com/CFM-tx/CFM-tx-browser/main/release/HIMI-Browser-1.6.2.apk",
+  "size": 14219051,
+  "sha256": "c0c0b42b295c92f863dc01bad866c6c1917d096933f937a9102580aa34a7d475",
+  "notes": "主页自定义与在线壁纸，播放器优先内置、防盗链自动重试，长按视频二级菜单",
+  "changelog": [],
   "history": [
+    {
+      "versionName": "1.6.1",
+      "versionCode": 9,
+      "notes": "这一版把界面与交互拉齐到统一规范：文案、标签页网格、删除浏览数据页、新标签页壁纸与自定义、全局触感，开发者选项藏进关于连点。"
+    },
     {
       "versionName": "1.6.0",
       "versionCode": 8,

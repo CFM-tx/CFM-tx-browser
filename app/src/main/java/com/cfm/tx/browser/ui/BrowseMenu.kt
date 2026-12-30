@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.DesktopWindows
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Print
@@ -66,6 +67,7 @@ class MenuActions(
     val onLibrary: () -> Unit = {},
     val onAi: () -> Unit = {},
     val onSettings: () -> Unit = {},
+    val onCustomizeHome: () -> Unit = {},
 )
 
 /**
@@ -151,6 +153,7 @@ fun BrowseMenu(
 
                 GroupLabel("应用")
                 MenuRow(Icons.Outlined.Bookmarks, "书签与历史记录") { actions.onLibrary() }
+                MenuRow(Icons.Outlined.Home, "自定义新标签页") { actions.onCustomizeHome() }
                 MenuRow(Icons.Outlined.AutoAwesome, "AI 助手", enabled = hasPage) { actions.onAi() }
                 MenuRow(Icons.Outlined.Settings, "设置") { actions.onSettings() }
             }

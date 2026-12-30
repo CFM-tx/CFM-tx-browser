@@ -6,6 +6,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import com.cfm.tx.browser.ui.BrowserScreen
 
 class MainActivity : ComponentActivity() {
@@ -43,6 +45,12 @@ class MainActivity : ComponentActivity() {
         }
 
         applyBarIcons()
+
+        // 开了「每天自动换」就在启动时拉一张，失败保留旧壁纸
+        lifecycleScope.launch {
+            val app = application as BrowserApp
+            com.cfm.tx.browser.data.WallpaperRepo.autoRefreshIfNeeded(this@MainActivity, app.store)
+        }
     }
 
     /**

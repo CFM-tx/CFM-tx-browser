@@ -33,8 +33,10 @@ env -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy \
 # 3) 核对版本与签名
 APK_IN="app/build/outputs/apk/release/app-release.apk"
 BT=/home/user/android-sdk/build-tools/35.0.0
-$BT/aapt2 dump badging "$APK_IN" | head -1
-$BT/apksigner verify --print-certs "$APK_IN" | grep -i 'sha-256 digest'
+$BT/aapt2 dump badging "$APK_IN" > /tmp/badging.txt 2>/dev/null
+head -1 /tmp/badging.txt
+$BT/apksigner verify --print-certs "$APK_IN" > /tmp/certs.txt
+grep -i 'sha-256 digest' /tmp/certs.txt
 
 # 4) 落到 release/ 并写 Git 侧清单（apkUrl 用 raw 绝对地址）
 mkdir -p release

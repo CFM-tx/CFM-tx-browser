@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import androidx.compose.ui.unit.sp
 import com.cfm.tx.browser.browserApp
 import com.cfm.tx.browser.ui.theme.C
@@ -55,6 +57,10 @@ fun HomeCustomizeScreen(onBack: () -> Unit) {
     val app = ctx.browserApp
     val store = app.store
 
+    val scope = rememberCoroutineScope()
+    var pick by remember { mutableStateOf<com.cfm.tx.browser.data.WallpaperRepo.Pick?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var err by remember { mutableStateOf<String?>(null) }
     var urlInput by remember { mutableStateOf("") }
     var titleInput by remember { mutableStateOf("") }
 
@@ -111,6 +117,91 @@ fun HomeCustomizeScreen(onBack: () -> Unit) {
                         "图片按铺满裁切，起始页的卡片会自动压一层底色保证字看得清。",
                         style = T.foot.copy(lineHeight = 17.sp),
                     )
+
+                    // 在线壁纸
+                    Spacer(Modifier.height(14.dp))
+                    Text("在线壁纸", style = T.body)
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        GhostButton(
+                            "必应每日",
+                            icon = Icons.Outlined.Image,
+                            onClick = {
+                                if (busy) return@GhostButton
+                                busy = true
+                                err = null
+                                scope.launch {
+                                    runCatching { com.cfm.tx.browser.data.WallpaperRepo.bingDaily() }
+                                        .onSuccess { pick = it }
+                                        .onFailure { err = it.message ?: "取图失败" }
+                                    busy = false
+                                }
+                            },
+                        )
+                        GhostButton(
+                            "随机一张",
+                            icon = Icons.Outlined.Image,
+                            onClick = {
+                                if (busy) return@GhostButton
+                                busy = true
+                                err = null
+                                scope.launch {
+                                    runCatching { com.cfm.tx.browser.data.WallpaperRepo.random() }
+                                        .onSuccess { pick = it }
+                                        .onFailure { err = it.message ?: "取图失败" }
+                                    busy = false
+                                }
+                            },
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    when {
+                        busy -> LoadingDots()
+                        err != null -> Text(err!!, style = T.foot.copy(color = C.red, lineHeight = 17.sp))
+                        pick != null -> {
+                            Text("已取到：${pick!!.label}", style = T.foot.copy(color = C.green, lineHeight = 17.sp))
+                            Spacer(Modifier.height(8.dp))
+                            GhostButton("设为壁纸", icon = Icons.Outlined.Image) {
+                                val p = pick ?: return@GhostButton
+                                busy = true
+                                err = null
+                                scope.launch {
+                                    runCatching { com.cfm.tx.browser.data.WallpaperRepo.download(ctx, p) }
+                                        .onSuccess {
+                                            store.setWallpaper(it)
+                                            store.setWallpaperDay(com.cfm.tx.browser.data.WallpaperRepo.today())
+                                            pick = null
+                                        }
+                                        .onFailure { err = it.message ?: "下载失败" }
+                                    busy = false
+                                }
+                            }
+                        }
+                        else -> Text(
+                            "必应每日按天换一张，随机一张取通用图库；下载后存在本机，不联网也能显示。",
+                            style = T.foot.copy(lineHeight = 17.sp),
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    ToggleRow(
+                        "每天自动换",
+                        "每次打开 App 时检查日期，换过就跳过",
+                        store.autoWallpaper.value,
+                    ) { on ->
+                        store.setAutoWallpaper(on)
+                        if (on && store.wallpaperDay.value != com.cfm.tx.browser.data.WallpaperRepo.today()) {
+                            busy = true
+                            scope.launch {
+                                runCatching {
+                                    val p = com.cfm.tx.browser.data.WallpaperRepo.bingDaily()
+                                    val path = com.cfm.tx.browser.data.WallpaperRepo.download(ctx, p)
+                                    store.setWallpaper(path)
+                                    store.setWallpaperDay(com.cfm.tx.browser.data.WallpaperRepo.today())
+                                }.onFailure { err = it.message ?: "自动换失败" }
+                                busy = false
+                            }
+                        }
+                    }
                 }
             }
 

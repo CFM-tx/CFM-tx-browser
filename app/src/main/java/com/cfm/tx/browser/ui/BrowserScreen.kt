@@ -96,6 +96,7 @@ import com.cfm.tx.browser.web.Finder
 import com.cfm.tx.browser.web.HitInfo
 import com.cfm.tx.browser.web.Tab
 import com.cfm.tx.browser.web.enqueueDownload
+import com.cfm.tx.browser.web.isMediaUrl
 import com.cfm.tx.browser.web.normalizeInput
 import com.cfm.tx.browser.web.pageText
 import com.cfm.tx.browser.web.promoteVideo
@@ -431,6 +432,7 @@ fun BrowserScreen() {
                         showShortcuts = store.homeShortcuts.value,
                         showRecent = store.homeRecent.value,
                         showBookmarks = store.homeBookmarks.value,
+                        onCustomize = { showHome = true },
                     )
                 }
 
@@ -575,7 +577,7 @@ fun BrowserScreen() {
                     onNewIncognito = {
                         showMenu = false
                         controller.newTab(incognito = true)
-                        tip = "无痕标签：不记历史，关掉即清"
+                        tip = "无痕标签页：不记历史，关掉即清"
                     },
                     onHistory = {
                         showMenu = false
@@ -592,7 +594,7 @@ fun BrowserScreen() {
                     onAddShortcut = {
                         active?.let { store.addShortcut(it.displayTitle, it.url) }
                         showMenu = false
-                        tip = "已添加到主页"
+                        tip = "已添加到主屏幕"
                     },
                     onCopyLink = {
                         copyText(ctx, active?.url.orEmpty())
@@ -627,7 +629,16 @@ fun BrowserScreen() {
                     },
                     onMedia = {
                         showMenu = false
-                        showMedia = true
+                        val media = controller.active()?.media.orEmpty()
+                        when {
+                            media.isEmpty() -> {
+                                showMedia = true
+                                tip = "这一页还没嗅到视频，先把页面里的播放器点开一下"
+                            }
+                            // 只有一个源就直接进内置播放器，不再让用户选
+                            media.size == 1 -> playing = media.first() to (controller.active()?.displayTitle.orEmpty())
+                            else -> showMedia = true
+                        }
                     },
                     onPrint = {
                         showMenu = false
@@ -655,6 +666,10 @@ fun BrowserScreen() {
                     onSettings = {
                         showMenu = false
                         showSettings = true
+                    },
+                    onCustomizeHome = {
+                        showMenu = false
+                        showHome = true
                     },
                 ),
             )
@@ -749,6 +764,17 @@ fun BrowserScreen() {
                         hit = null
                         tip = "链接已复制"
                     }
+                    if (isMediaUrl(info.url.orEmpty())) {
+                        MenuRowPublic(Icons.Outlined.PlayCircle, "用内置播放器播放") {
+                            playing = info.url.orEmpty() to (active?.displayTitle.orEmpty())
+                            hit = null
+                        }
+                    }
+                    MenuRowPublic(Icons.Outlined.Download, "下载链接") {
+                        val id = enqueueDownload(ctx, info.url.orEmpty(), store.downloadDir.value)
+                        hit = null
+                        tip = if (id != null) "已加入下载：${store.downloadDir.value}" else "这个地址下载不了"
+                    }
                     MenuRowPublic(Icons.Outlined.Share, "分享链接") {
                         val send = Intent(Intent.ACTION_SEND).setType("text/plain")
                             .putExtra(Intent.EXTRA_TEXT, info.url)
@@ -770,12 +796,51 @@ fun BrowserScreen() {
                         hit = null
                         tip = "图片地址已复制"
                     }
-                } else {
+                } else if (info.kind == "video" && !info.url.isNullOrBlank()) {
                     Text(
-                        "长按的位置没有链接或图片",
+                        info.url ?: "",
+                        style = T.foot,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp),
+                    )
+                    MenuRowPublic(Icons.Outlined.PlayCircle, "用内置播放器播放") {
+                        playing = info.url.orEmpty() to (active?.displayTitle.orEmpty())
+                        hit = null
+                    }
+                    MenuRowPublic(Icons.Outlined.Download, "下载视频") {
+                        val id = enqueueDownload(ctx, info.url.orEmpty(), store.downloadDir.value)
+                        hit = null
+                        tip = if (id != null) "已加入下载：${store.downloadDir.value}" else "这个地址下载不了"
+                    }
+                    MenuRowPublic(Icons.Outlined.ContentCopy, "复制视频地址") {
+                        copyText(ctx, info.url.orEmpty())
+                        hit = null
+                        tip = "视频地址已复制"
+                    }
+                    active?.media?.takeIf { it.isNotEmpty() }?.let { list ->
+                        MenuRowPublic(Icons.Outlined.ViewList, "换这一页别的源（${list.size}）") {
+                            hit = null
+                            showMedia = true
+                        }
+                    }
+                } else {
+                    val media = active?.media.orEmpty()
+                    Text(
+                        if (media.isEmpty()) "长按的位置没有可操作的内容，这一页也还没嗅到视频" else "这一页嗅到 ${media.size} 个视频源",
                         style = T.sub.copy(color = C.text3),
                         modifier = Modifier.padding(22.dp),
                     )
+                    if (media.isNotEmpty()) {
+                        MenuRowPublic(Icons.Outlined.PlayCircle, "用内置播放器播放") {
+                            playing = media.last() to (active?.displayTitle.orEmpty())
+                            hit = null
+                        }
+                        MenuRowPublic(Icons.Outlined.ViewList, "选一个视频源") {
+                            hit = null
+                            showMedia = true
+                        }
+                    }
                 }
             }
         }
@@ -824,7 +889,24 @@ fun BrowserScreen() {
             }
         }
 
-        playing?.let { (m, t) -> VideoPlayerScreen(url = m, title = t, onBack = { playing = null }) }
+        playing?.let { (m, t) ->
+            VideoPlayerScreen(
+                url = m,
+                title = t,
+                pageUrl = active?.url.orEmpty(),
+                onBack = { playing = null },
+                onFallback = {
+                    playing = null
+                    val w = controller.active()?.web
+                    if (w != null) {
+                        webFull = true
+                        scope.launch {
+                            if (!w.promoteVideo()) tip = "这一页没法在网页里接管播放，点站点自己的播放键"
+                        }
+                    }
+                },
+            )
+        }
 
         reader?.let { (t, text) -> ReaderScreen(title = t, url = url, text = text, onBack = { reader = null }) }
 
