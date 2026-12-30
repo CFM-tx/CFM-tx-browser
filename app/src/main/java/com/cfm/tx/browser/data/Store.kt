@@ -1,0 +1,145 @@
+package com.cfm.tx.browser.data
+
+import android.content.Context
+import androidx.compose.runtime.mutableStateOf
+import org.json.JSONArray
+import org.json.JSONObject
+
+data class LinkItem(val title: String, val url: String, val time: Long = 0L)
+
+enum class SearchEngine(val id: String, val label: String, val template: String) {
+    BING("bing", "必应", "https://cn.bing.com/search?q=%s"),
+    BAIDU("baidu", "百度", "https://www.baidu.com/s?wd=%s"),
+    GOOGLE("google", "Google", "https://www.google.com/search?q=%s"),
+    DUCKDUCKGO("ddg", "DuckDuckGo", "https://duckduckgo.com/?q=%s");
+
+    companion object {
+        fun of(id: String?): SearchEngine = entries.firstOrNull { it.id == id } ?: BING
+    }
+}
+
+/** 收藏、历史、偏好：全部落在 SharedPreferences，可用状态供 Compose 直接读 */
+class Store(ctx: Context) {
+
+    private val sp = ctx.getSharedPreferences("browser_prefs", Context.MODE_PRIVATE)
+
+    val engine = mutableStateOf(SearchEngine.of(sp.getString("engine", SearchEngine.BING.id)))
+    val desktopUa = mutableStateOf(sp.getBoolean("desktop_ua", false))
+    val forceDark = mutableStateOf(sp.getBoolean("force_dark", true))
+    val bookmarks = mutableStateOf(read("bookmarks"))
+    val history = mutableStateOf(read("history"))
+    val shortcuts = mutableStateOf(loadShortcuts())
+
+    fun setEngine(e: SearchEngine) {
+        engine.value = e
+        sp.edit().putString("engine", e.id).apply()
+    }
+
+    fun setDesktopUa(on: Boolean) {
+        desktopUa.value = on
+        sp.edit().putBoolean("desktop_ua", on).apply()
+    }
+
+    fun setForceDark(on: Boolean) {
+        forceDark.value = on
+        sp.edit().putBoolean("force_dark", on).apply()
+    }
+
+    fun addShortcut(title: String, url: String) {
+        if (url.isBlank()) return
+        if (shortcuts.value.any { sameUrl(it.url, url) }) return
+        shortcuts.value = shortcuts.value + LinkItem(title.ifBlank { hostOf(url) }, url)
+        write("shortcuts", shortcuts.value)
+    }
+
+    fun removeShortcut(url: String) {
+        shortcuts.value = shortcuts.value.filterNot { sameUrl(it.url, url) }
+        write("shortcuts", shortcuts.value)
+    }
+
+    fun resetShortcuts() {
+        shortcuts.value = DEFAULT_SHORTCUTS
+        write("shortcuts", shortcuts.value)
+    }
+
+    fun isBookmarked(url: String): Boolean = bookmarks.value.any { sameUrl(it.url, url) }
+
+    fun addBookmark(title: String, url: String) {
+        if (url.isBlank()) return
+        val list = bookmarks.value.filterNot { sameUrl(it.url, url) }
+        val next = listOf(LinkItem(title.ifBlank { hostOf(url) }, url)) + list
+        bookmarks.value = next.take(200)
+        write("bookmarks", bookmarks.value)
+    }
+
+    fun removeBookmark(url: String) {
+        bookmarks.value = bookmarks.value.filterNot { sameUrl(it.url, url) }
+        write("bookmarks", bookmarks.value)
+    }
+
+    fun toggleBookmark(title: String, url: String) {
+        if (isBookmarked(url)) removeBookmark(url) else addBookmark(title, url)
+    }
+
+    fun addHistory(title: String, url: String) {
+        if (url.isBlank() || url.startsWith("about:")) return
+        val list = history.value.filterNot { sameUrl(it.url, url) }
+        history.value = (listOf(LinkItem(title.ifBlank { hostOf(url) }, url, System.currentTimeMillis())) + list).take(300)
+        write("history", history.value)
+    }
+
+    fun clearHistory() {
+        history.value = emptyList()
+        write("history", history.value)
+    }
+
+    fun removeHistory(url: String) {
+        history.value = history.value.filterNot { sameUrl(it.url, url) }
+        write("history", history.value)
+    }
+
+    private fun sameUrl(a: String, b: String): Boolean =
+        a.trimEnd('/').equals(b.trimEnd('/'), ignoreCase = true)
+
+    private fun hostOf(url: String): String =
+        url.substringAfter("://", url).substringBefore('/').ifBlank { url }
+
+    private fun loadShortcuts(): List<LinkItem> {
+        if (!sp.contains("shortcuts")) {
+            write("shortcuts", DEFAULT_SHORTCUTS)
+            return DEFAULT_SHORTCUTS
+        }
+        return read("shortcuts")
+    }
+
+    private fun read(key: String): List<LinkItem> = try {
+        val a = JSONArray(sp.getString(key, "[]").orEmpty())
+        (0 until a.length()).mapNotNull { i ->
+            val o = a.optJSONObject(i) ?: return@mapNotNull null
+            val u = o.optString("u")
+            if (u.isBlank()) null else LinkItem(o.optString("t"), u, o.optLong("ts"))
+        }
+    } catch (e: Exception) {
+        emptyList()
+    }
+
+    private fun write(key: String, list: List<LinkItem>) {
+        val a = JSONArray()
+        list.forEach { a.put(JSONObject().put("t", it.title).put("u", it.url).put("ts", it.time)) }
+        sp.edit().putString(key, a.toString()).apply()
+    }
+
+    companion object {
+        /** 新装默认的主页快捷站点 */
+        val DEFAULT_SHORTCUTS = listOf(
+            LinkItem("GitHub", "https://github.com"),
+            LinkItem("Trending", "https://github.com/trending"),
+            LinkItem("Gitee", "https://gitee.com"),
+            LinkItem("MDN", "https://developer.mozilla.org/zh-CN/"),
+            LinkItem("Stack Overflow", "https://stackoverflow.com"),
+            LinkItem("Kotlin", "https://kotlinlang.org/docs/home.html"),
+            LinkItem("V2EX", "https://www.v2ex.com"),
+            LinkItem("哔哩哔哩", "https://www.bilibili.com"),
+        )
+    }
+}

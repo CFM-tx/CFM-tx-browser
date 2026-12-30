@@ -1,0 +1,396 @@
+package com.cfm.tx.browser.ui
+
+import android.webkit.WebSettings
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.OpenInBrowser
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.cfm.tx.browser.api.AiError
+import com.cfm.tx.browser.data.AiSettings
+import kotlinx.coroutines.launch
+import com.cfm.tx.browser.BuildConfig
+import com.cfm.tx.browser.browserApp
+import com.cfm.tx.browser.data.SearchEngine
+import com.cfm.tx.browser.ui.theme.C
+import com.cfm.tx.browser.ui.theme.T
+
+@Composable
+fun SettingsScreen(onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    val app = ctx.browserApp
+    val store = app.store
+
+    var cleared by remember { mutableStateOf(false) }
+    val ai = app.ai
+    val aiClient = app.aiClient
+    val scope = rememberCoroutineScope()
+    var baseInput by remember { mutableStateOf(ai.baseUrl.value) }
+    var modelInput by remember { mutableStateOf(ai.model.value) }
+    var keyInput by remember { mutableStateOf(ai.key) }
+    var keyVisible by remember { mutableStateOf(false) }
+    var aiSaved by remember { mutableStateOf(false) }
+    var testing by remember { mutableStateOf(false) }
+    var testMsg by remember { mutableStateOf<String?>(null) }
+    var testOk by remember { mutableStateOf(false) }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(C.bg)
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+    ) {
+        TopBar(title = "设置", onBack = onBack)
+
+        Column(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 6.dp),
+        ) {
+            // 大模型
+            GlassCard {
+                Column(Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.AutoAwesome, null, tint = C.accent, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("大模型（AI 助手）", style = T.h3)
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "用于「总结本页 / 翻译 / 解释代码 / 问这一页」。支持任意 OpenAI 兼容接口，密钥用 Android Keystore 加密后存本机。",
+                        style = T.sub.copy(color = C.text2),
+                    )
+                    Spacer(Modifier.height(10.dp))
+
+                    AiSettings.PRESETS.forEach { preset ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 6.dp)
+                                .glass(radius = 12.dp, fill = C.glassSoft)
+                                .press {
+                                    baseInput = preset.baseUrl
+                                    modelInput = preset.model
+                                    aiSaved = false
+                                }
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(preset.label, style = T.sub.copy(color = C.text))
+                                Text(preset.note, style = T.foot, lineHeight = 15.sp)
+                            }
+                            if (baseInput == preset.baseUrl) {
+                                Text("已选", style = T.foot.copy(color = C.accent))
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(6.dp))
+                    FieldLine("Base URL", baseInput, { baseInput = it; aiSaved = false }, "https://服务地址/v1")
+                    Spacer(Modifier.height(8.dp))
+                    FieldLine("模型", modelInput, { modelInput = it; aiSaved = false }, "模型名，例如 deepseek-chat")
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) {
+                            FieldLine(
+                                "密钥",
+                                keyInput,
+                                { keyInput = it; aiSaved = false },
+                                "sk-… / 自建服务不填也可以",
+                                masked = !keyVisible,
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            if (keyVisible) "隐藏" else "显示",
+                            style = T.sub.copy(color = C.accent),
+                            modifier = Modifier.press { keyVisible = !keyVisible },
+                        )
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        PrimaryButton(
+                            text = if (aiSaved) "已保存" else "保存",
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                ai.save(baseInput, modelInput, keyInput)
+                                aiSaved = true
+                                testMsg = null
+                            },
+                        )
+                        GhostButton(if (testing) "测试中…" else "测试连接") {
+                            if (testing) return@GhostButton
+                            ai.save(baseInput, modelInput, keyInput)
+                            aiSaved = true
+                            testing = true
+                            testMsg = null
+                            scope.launch {
+                                try {
+                                    val reply = aiClient.ask("你是连通性测试助手。", "只回复两个字：可用")
+                                    testOk = true
+                                    testMsg = "通了：${reply.take(40)}"
+                                } catch (e: AiError) {
+                                    testOk = false
+                                    testMsg = e.message
+                                } catch (e: Exception) {
+                                    testOk = false
+                                    testMsg = e.message ?: "测试失败"
+                                } finally {
+                                    testing = false
+                                }
+                            }
+                        }
+                    }
+                    if (ai.key.isNotBlank()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "清除密钥",
+                            style = T.sub.copy(color = C.red),
+                            modifier = Modifier.press {
+                                ai.clearKey()
+                                keyInput = ""
+                                testMsg = null
+                            },
+                        )
+                    }
+                    testMsg?.let {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            it,
+                            style = T.sub.copy(color = if (testOk) C.green else C.red, lineHeight = 18.sp),
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            // 搜索引擎
+            GlassCard {
+                Column(Modifier.padding(16.dp)) {
+                    Text("搜索引擎", style = T.h3)
+                    Spacer(Modifier.height(4.dp))
+                    Text("地址栏里输入的不是网址时，用这家去搜", style = T.sub.copy(color = C.text3))
+                    Spacer(Modifier.height(12.dp))
+                    val engines = SearchEngine.entries
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        ChoiceChip(engines[0].label, store.engine.value == engines[0]) { store.setEngine(engines[0]) }
+                        ChoiceChip(engines[1].label, store.engine.value == engines[1]) { store.setEngine(engines[1]) }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        ChoiceChip(engines[2].label, store.engine.value == engines[2]) { store.setEngine(engines[2]) }
+                        ChoiceChip(engines[3].label, store.engine.value == engines[3]) { store.setEngine(engines[3]) }
+                    }
+                }
+            }
+
+            // 显示
+            Spacer(Modifier.height(14.dp))
+            GlassCard {
+                Column(Modifier.padding(16.dp)) {
+                    Text("显示", style = T.h3)
+                    Spacer(Modifier.height(10.dp))
+                    ToggleRow(
+                        title = "桌面版网页",
+                        desc = "用桌面 Chrome 的 UA 请求，站点会给电脑版页面；部分站点在平板上更好用",
+                        checked = store.desktopUa.value,
+                    ) {
+                        store.setDesktopUa(it)
+                        app.tabs.applyUserAgent()
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    ToggleRow(
+                        title = "网页强制暗色",
+                        desc = "对没有深色模式的站点做自动反色，夜间看不刺眼",
+                        checked = store.forceDark.value,
+                    ) {
+                        store.setForceDark(it)
+                        app.tabs.applyDarkMode()
+                    }
+                }
+            }
+
+            // 数据
+            Spacer(Modifier.height(14.dp))
+            GlassCard {
+                Column(Modifier.padding(16.dp)) {
+                    Text("浏览数据", style = T.h3)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        if (cleared) "已清除 Cookie、缓存与历史" else "收藏会保留，只清 Cookie、缓存和历史记录",
+                        style = T.sub.copy(color = if (cleared) C.green else C.text3),
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    GhostButton("清除 Cookie 与缓存", icon = Icons.Outlined.DeleteOutline) {
+                        app.tabs.clearBrowsingData()
+                        store.clearHistory()
+                        cleared = true
+                    }
+                }
+            }
+
+            // 关于
+            Spacer(Modifier.height(14.dp))
+            GlassCard {
+                Column(Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.Info, null, tint = C.purple, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("关于", style = T.h3)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    KeyValueRow("版本", "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+                    KeyValueRow("包名", "com.cfm.tx.browser")
+                    KeyValueRow("内核", "系统 WebView")
+                    KeyValueRow(
+                        "内核版本",
+                        runCatching { WebSettings.getDefaultUserAgent(ctx).substringAfter("Chrome/").substringBefore('.') }
+                            .getOrDefault("-"),
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "内核由系统的 Android System WebView 提供，跟着系统和商店更新。遇到站点提示“浏览器不受支持”，用菜单里的「用 Chrome 打开」走 Custom Tabs 兜底。",
+                        style = T.foot.copy(lineHeight = 17.sp),
+                    )
+                }
+            }
+            Spacer(Modifier.height(30.dp))
+        }
+    }
+}
+
+@Composable
+private fun ChoiceChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .height(36.dp)
+            .width(110.dp)
+            .background(
+                if (selected) C.text else C.glassSoft,
+                RoundedCornerShape(18.dp),
+            )
+            .border(0.6.dp, if (selected) C.text else C.stroke, RoundedCornerShape(18.dp))
+            .press(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, style = T.sub.copy(color = if (selected) C.bg else C.text2))
+    }
+}
+
+@Composable
+fun ToggleRow(title: String, desc: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .press { onChange(!checked) }
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = T.body)
+            Spacer(Modifier.height(2.dp))
+            Text(desc, style = T.foot, lineHeight = 16.sp)
+        }
+        Spacer(Modifier.width(12.dp))
+        Box(
+            Modifier
+                .size(width = 46.dp, height = 28.dp)
+                .background(if (checked) C.accent else C.glassStrong, CircleShape),
+        ) {
+            Box(
+                Modifier
+                    .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
+                    .padding(3.dp)
+                    .size(22.dp)
+                    .background(C.text, CircleShape),
+            )
+        }
+    }
+}
+
+/** 单行输入：标签 + 玻璃输入框 */
+@Composable
+private fun FieldLine(
+    label: String,
+    value: String,
+    onValue: (String) -> Unit,
+    placeholder: String,
+    masked: Boolean = false,
+) {
+    Column {
+        Text(label, style = T.foot)
+        Spacer(Modifier.height(4.dp))
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(40.dp)
+                .glass(radius = 20.dp, fill = C.glassSoft)
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BasicTextField(
+                value = value,
+                onValueChange = onValue,
+                singleLine = true,
+                textStyle = T.mono.copy(color = C.text, fontSize = 12.sp),
+                cursorBrush = SolidColor(C.accent),
+                visualTransformation = if (masked) PasswordVisualTransformation() else VisualTransformation.None,
+                keyboardOptions = KeyboardOptions(keyboardType = if (masked) KeyboardType.Password else KeyboardType.Uri),
+                modifier = Modifier.weight(1f),
+                decorationBox = { inner ->
+                    Box {
+                        if (value.isEmpty()) {
+                            Text(placeholder, style = T.foot.copy(color = C.text3), maxLines = 1)
+                        }
+                        inner()
+                    }
+                },
+            )
+        }
+    }
+}
