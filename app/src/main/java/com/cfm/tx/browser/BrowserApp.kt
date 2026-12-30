@@ -3,6 +3,7 @@ package com.cfm.tx.browser
 import android.app.Application
 import android.content.Context
 import com.cfm.tx.browser.api.AiClient
+import com.cfm.tx.browser.api.AiTaskRunner
 import com.cfm.tx.browser.data.AiSettings
 import com.cfm.tx.browser.data.Store
 import com.cfm.tx.browser.ui.theme.C
@@ -13,6 +14,7 @@ class BrowserApp : Application() {
     lateinit var tabs: TabsController
     lateinit var ai: AiSettings
     lateinit var aiClient: AiClient
+    lateinit var aiTask: AiTaskRunner
     var activity: MainActivity? = null
 
     override fun onCreate() {
@@ -21,6 +23,7 @@ class BrowserApp : Application() {
         tabs = TabsController(this, store)
         ai = AiSettings(this)
         aiClient = AiClient(ai)
+        aiTask = AiTaskRunner(this)
         tabs.newTab()
         com.cfm.tx.browser.ui.Haptics.level = store.hapticLevel.value
         applyTheme()

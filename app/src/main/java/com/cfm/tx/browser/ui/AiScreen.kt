@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,7 +51,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.cfm.tx.browser.api.AiError
 import com.cfm.tx.browser.browserApp
 import com.cfm.tx.browser.ui.theme.C
 import com.cfm.tx.browser.ui.theme.T
@@ -86,10 +86,25 @@ fun AiScreen(
 
     var pageText by remember { mutableStateOf("") }
     var extracting by remember { mutableStateOf(true) }
-    var result by remember { mutableStateOf("") }
-    var loading by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
     var question by remember { mutableStateOf("") }
+    var tick by remember { mutableStateOf(0L) }
+    var toastError by remember { mutableStateOf<String?>(null) }
+
+    // 任务本身跑在 Application 作用域，页面只是看客：退出这一页也不会中断
+    val task = app.aiTask
+    val result by task.result.collectAsState()
+    val loading by task.running.collectAsState()
+    val error by task.error.collectAsState()
+    val taskLabel by task.label.collectAsState()
+    val startedAt by task.startedAt.collectAsState()
+
+    // 运行中每秒刷新一次「已等待 N 秒」
+    LaunchedEffect(loading) {
+        while (loading) {
+            tick = System.currentTimeMillis()
+            kotlinx.coroutines.delay(1000)
+        }
+    }
 
     LaunchedEffect(web) {
         extracting = true
@@ -97,26 +112,17 @@ fun AiScreen(
         extracting = false
     }
 
-    fun run(system: String, user: String) {
-        if (loading) return
-        if (user.isBlank()) {
-            error = "这一页没取到正文，换个页面再试"
+    fun run(label: String, system: String, user: String) {
+        if (loading) {
+            toastError = "上一个还在后台跑（${taskLabel.ifBlank { "任务" }}），可以等它完，或者在上面点「停止这次」。"
             return
         }
-        loading = true
-        error = null
-        keyboard?.hide()
-        scope.launch {
-            try {
-                result = app.aiClient.ask(system, user)
-            } catch (e: AiError) {
-                error = e.message
-            } catch (e: Exception) {
-                error = e.message ?: "调用失败"
-            } finally {
-                loading = false
-            }
+        if (user.isBlank()) {
+            toastError = "这一页没取到正文，换个页面再试"
+            return
         }
+        keyboard?.hide()
+        task.start(label, system, user)
     }
 
     fun contextBlock() = buildString {
@@ -177,19 +183,32 @@ fun AiScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             AiAction("总结本页", Icons.Outlined.Summarize) {
-                run(SYSTEM_SUMMARY, contextBlock())
+                run("总结本页", SYSTEM_SUMMARY, contextBlock())
             }
             AiAction("翻译", Icons.Outlined.Language) {
                 scope.launch {
                     val sel = web?.selectedText().orEmpty()
-                    run(SYSTEM_TRANSLATE, "以下是要翻译的内容：\n" + sel.ifBlank { pageText })
+                    run("翻译", SYSTEM_TRANSLATE, "以下是要翻译的内容：\n" + sel.ifBlank { pageText })
                 }
             }
             AiAction("解释代码", Icons.Outlined.Terminal) {
                 scope.launch {
                     val sel = web?.selectedText().orEmpty()
-                    run(SYSTEM_CODE, "以下是要解释的代码/正文：\n" + sel.ifBlank { pageText })
+                    run("解释代码", SYSTEM_CODE, "以下是要解释的代码/正文：\n" + sel.ifBlank { pageText })
                 }
+            }
+        }
+
+        toastError?.let { msg ->
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .glass(radius = 14.dp, fill = C.glassSoft)
+                    .press { toastError = null }
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+            ) {
+                Text(msg, style = T.sub.copy(color = C.text2))
             }
         }
 
@@ -213,21 +232,40 @@ fun AiScreen(
                 }
 
                 loading -> {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        LoadingDots()
-                        Spacer(Modifier.width(8.dp))
-                        Text("模型思考中…", style = T.sub.copy(color = C.text3))
+                    val secs = ((tick - startedAt) / 1000L).coerceAtLeast(0L)
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            LoadingDots()
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                "${taskLabel.ifBlank { "模型思考中" }}… ${secs} 秒",
+                                style = T.sub.copy(color = C.text2),
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "可以先退出去干别的，它会在后台跑完，回来就能看到结果。",
+                            style = T.foot.copy(lineHeight = 16.sp, color = C.text3),
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        GhostButton("停止这次") { task.cancel() }
                     }
                 }
 
                 error != null -> {
                     ErrorCard(
                         message = error!!,
-                        onRetry = { error = null },
+                        onRetry = { task.retry() },
                     )
                 }
 
-                result.isNotBlank() -> Markdown(result)
+                result.isNotBlank() -> Column {
+                    if (taskLabel.isNotBlank()) {
+                        Text(taskLabel, style = T.foot.copy(color = C.text3))
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    Markdown(result)
+                }
 
                 else -> {
                     Text(
@@ -262,7 +300,7 @@ fun AiScreen(
                     keyboardActions = KeyboardActions(onSend = {
                         val q = question.trim()
                         if (q.isNotEmpty()) {
-                            run("你是网页阅读助手。只根据用户给的网页内容回答，回答不出来就说不知道，用中文。",
+                            run(q, "你是网页阅读助手。只根据用户给的网页内容回答，回答不出来就说不知道，用中文。",
                                 contextBlock() + "\n\n问题：$q")
                             question = ""
                         }
@@ -291,6 +329,7 @@ fun AiScreen(
                 val q = question.trim()
                 if (q.isNotEmpty()) {
                     run(
+                        q,
                         "你是网页阅读助手。只根据用户给的网页内容回答，回答不出来就说不知道，用中文。",
                         contextBlock() + "\n\n问题：$q",
                     )

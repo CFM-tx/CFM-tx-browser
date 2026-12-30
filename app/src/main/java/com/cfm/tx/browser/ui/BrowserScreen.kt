@@ -55,6 +55,7 @@ import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.material.icons.outlined.ViewList
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.DeleteSweep
@@ -139,6 +140,14 @@ fun BrowserScreen() {
             pull = 0f
         }
     }
+    val aiTask = app.aiTask
+    val aiRunning by aiTask.running.collectAsState()
+    val aiFinishedAt by aiTask.finishedAt.collectAsState()
+    val aiLabel by aiTask.label.collectAsState()
+
+    // 打开 AI 页面就算看过了
+    LaunchedEffect(showAi) { if (showAi) aiTask.markSeen() }
+
     var webFull by remember { mutableStateOf(false) }
     var showDownloads by remember { mutableStateOf(false) }
     var playing by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -588,6 +597,28 @@ fun BrowserScreen() {
                     .padding(horizontal = 14.dp, vertical = 8.dp),
             ) {
                 Text(msg, style = T.sub.copy(color = C.text))
+            }
+        }
+
+        if (!showAi && !aiRunning && aiFinishedAt > 0L) {
+            val unseen = aiTask.hasUnseen()
+            if (unseen) {
+                Row(
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 16.dp, bottom = 138.dp)
+                        .glass(radius = 18.dp, fill = C.accent.copy(alpha = 0.95f))
+                        .press { showAi = true }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Outlined.AutoAwesome, null, tint = Color.White, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "${aiLabel.ifBlank { "AI 结果" }}已就绪",
+                        style = T.sub.copy(color = Color.White),
+                    )
+                }
             }
         }
 
