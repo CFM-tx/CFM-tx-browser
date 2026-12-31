@@ -1,47 +1,48 @@
 {
-  "versionName": "1.8.0-pre",
-  "versionCode": 20,
-  "apkUrl": "https://raw.githubusercontent.com/CFM-tx/CFM-tx-browser/main/release/HIMI-Browser-1.8.0-pre.apk",
-  "size": 14286023,
-  "sha256": "dcf7e9bb3f057400d8d34fc54f3d9a2589d0c8776c53adc611825868ae8594f4",
-  "notes": "迁移准备/功能优化测试版（1.8.0-pre/20）：当前仍为系统 WebView，未替换 GeckoView 内核；关于页新增迁移进度与开源许可入口，新增第三方许可清单与迁移方案文档。",
+  "versionName": "2.0.0",
+  "versionCode": 21,
+  "apkUrl": "https://himi.fnos88.xyz/HIMI-Browser-2.0.0.apk",
+  "size": 213736148,
+  "sha256": "c5a7689d87168c1d381329b7d78274d789033630934f8bf5a28b530e79ccb567",
+  "notes": "GeckoView 162 内核正式切换版（2.0.0/21）：浏览内核由系统 WebView 换成 GeckoView，新增共享存储、站点数据清理与同步 JS 求值桥接；修复启动闪退，加固更新链路。",
   "changelog": [
     {
-      "title": "本版性质（请先阅读）",
+      "title": "内核与兼容性",
       "items": [
-        "这是 GeckoView 迁移准备/功能优化测试版，不是内核替换版：浏览内核仍是系统 WebView，日常浏览、下载、AI、书签、更新等既有功能与 1.7.1 保持一致，未改动核心逻辑。",
-        "版本号 1.8.0-pre（versionCode 20），更新器按 versionCode 比较，可从 1.7.1 覆盖升级；签名证书与历史版本一致。"
+        "浏览内核切换为 GeckoView 162.0（arm64-v8a 单 ABI），包体随之增大到约 204 MiB，属于内核切换的正常体积。",
+        "compileSdk 37 / targetSdk 35 / minSdk 26；依赖 geckoview.aar 并显式补齐 snakeyaml 2.2、play-services-fido 21.3.1 等传递依赖。"
       ]
     },
     {
-      "title": "已实际完成并验证",
+      "title": "修复（相比上一轮构建）",
       "items": [
-        "关于页新增「内核迁移」「开源许可」两个入口，可在应用内查看真实迁移进度、体积约束与第三方许可声明。",
-        "仓库新增 THIRD_PARTY_NOTICES.md（第三方组件、版本、许可证、来源）与 docs/geckoview-migration.md（调用面盘点、BrowserEngine 抽象、API 映射、M0-M4 里程碑、体积与分发方案）。",
-        "assembleRelease 编译通过；aapt2 核对版本为 1.8.0-pre(20)、minSdk26/targetSdk35；apksigner 校验通过，证书 SHA-256 与 v1.7.1 相同。",
-        "APK SHA-256 与大小已写入清单并经独立复核；71 项发版门禁（preflight.sh/preflight.py）全部通过。"
+        "启动闪退修复一：GeckoRuntime 必须先于 GeckoView.setSession 创建，否则 SessionAccessibility 初始化空指针；已在 BrowserApp 启动早期预热 GeckoEnv。",
+        "启动闪退修复二：本地 AAR 不带 POM 传递依赖，补齐 snakeyaml/play-services-fido，避免 GeckoRuntime 初始化时 ClassNotFoundException。",
+        "清理缓存/站点数据改用 GeckoView 162 真实 ClearFlags（COOKIES/NETWORK_CACHE/IMAGE_CACHE/SITE_DATA），不再下发不存在的位标志。"
       ]
     },
     {
-      "title": "仍在适配（本版未包含）",
+      "title": "安全加固",
       "items": [
-        "GeckoView 尚未接入、未打包进 APK：BrowserEngine 抽象与 GeckoEngine 实现、异步 GeckoResult、JS 桥 MessageDelegate 等仍在开发中。",
-        "下载、Cookie/清数据、打印、长按菜单、新窗口(target=_blank)、截图、视频嗅探/全屏、权限与弹窗等链路需在 GV 上重新适配。",
-        "当前无真机/模拟器运行验证；arm64 仅 libxul.so 约 149MB、全 ABI 更大，ABI 分包/压缩/Release 附件等分发方案待落地。",
-        "计划先做 arm64-only 最小可用版并完成真机回归，再推进媒体、AI 与体积分发，未完成前不会宣称已切换内核。"
+        "扩展桥接改为每会话独立 nonce（SecureRandom 128bit、一次性消费、5s 超时），原生侧只接受主框架回传，结果与 URL 长度设上限。",
+        "移除全局 usesCleartextTraffic，改 networkSecurityConfig 默认禁明文，仅放行本机回环地址。",
+        "更新器强制 sha256 非空且为 64 位十六进制；apkUrl 必须 https 且域名在白名单；下载后校验包名与 versionCode。"
       ]
     },
     {
-      "title": "第三方开源代码与许可证",
+      "title": "发布与分发",
       "items": [
-        "本版实际依赖均为 Apache License 2.0：AndroidX Core/Lifecycle/Activity/Browser/WebKit/Media3、Jetpack Compose 与 Material Icons、OkHttp 4.12.0、Kotlinx Coroutines、Kotlin 标准库；完整版本与来源见 THIRD_PARTY_NOTICES.md。",
-        "GeckoView（MPL-2.0）仅完成调研与体积/API 评估，未加入依赖、未打进本版；正式引入时将补充版权、许可证、来源、版本与源码可得性说明。",
-        "本次未移植 AxTVBrowser、TV Bro 或任何 GPL/AGPL 代码；如后续引入，将在 THIRD_PARTY_NOTICES.md 与应用内许可页逐项保留版权、许可证、来源与修改说明。",
-        "HiMi 浏览器为个人自用项目，仓库未声明开源许可证。"
+        "更新清单新增 NAS 镜像源（自建 https 静态分发），与 GitHub raw、jsDelivr 三源取最高 versionCode。",
+        "签名证书与 1.8.0-pre 一致（SHA-256 bcc8bb1b…ecce6），可直接覆盖升级，无需卸载。"
       ]
     }
   ],
   "history": [
+    {
+      "versionName": "1.8.0-pre",
+      "versionCode": 20,
+      "notes": "迁移准备/功能优化测试版（1.8.0-pre/20）：当前仍为系统 WebView，未替换 GeckoView 内核；关于页新增迁移进度与开源许可入口，新增第三方许可清单与迁移方案文档。"
+    },
     {
       "versionName": "1.7.1",
       "versionCode": 19,
