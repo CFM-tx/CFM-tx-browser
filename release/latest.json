@@ -1,43 +1,51 @@
 {
-  "versionName": "2.0.0",
-  "versionCode": 21,
-  "apkUrl": "https://himi.fnos88.xyz/HIMI-Browser-2.0.0.apk",
-  "size": 213736148,
-  "sha256": "c5a7689d87168c1d381329b7d78274d789033630934f8bf5a28b530e79ccb567",
-  "notes": "GeckoView 162 内核正式切换版（2.0.0/21）：浏览内核由系统 WebView 换成 GeckoView，新增共享存储、站点数据清理与同步 JS 求值桥接；修复启动闪退，加固更新链路。",
+  "versionName": "2.1.1",
+  "versionCode": 24,
+  "apkUrl": "https://himi.fnos88.xyz/HIMI-Browser-2.1.1.apk",
+  "size": 213768916,
+  "sha256": "368a7e83243e21e29702f77262629cc523dd509d0b4b5bfca5cef993774ba1fe",
+  "notes": "2.1.1/24 修复版：修复点击搜索、地址栏输入、链接跳转等操作后页面不加载、功能失效的问题。根因是 GeckoView 用 Application context 创建，onAttachedToWindow 里取 Activity.getWindow() 抛 NPE，导致会话与视图绑定中断、所有导航回调丢失；改为在视图挂载时用 Activity context 重建 GeckoView 并重新绑定会话。",
   "changelog": [
     {
-      "title": "内核与兼容性",
+      "title": "核心修复",
       "items": [
-        "浏览内核切换为 GeckoView 162.0（arm64-v8a 单 ABI），包体随之增大到约 204 MiB，属于内核切换的正常体积。",
-        "compileSdk 37 / targetSdk 35 / minSdk 26；依赖 geckoview.aar 并显式补齐 snakeyaml 2.2、play-services-fido 21.3.1 等传递依赖。"
+        "修复点击搜索、地址栏回车、点链接后页面不加载、地址栏 URL 不更新、加载进度不动的问题。",
+        "根因：GeckoView 在 Application context 下创建，挂载到窗口时 Activity.getWindow() 为空抛 NPE，会话与视图绑定中断，onPageStart/onLocationChange 等导航回调全部丢失。",
+        "修复：网页容器挂载时检测 context，若为 Application 则用 Activity context 重建 GeckoView，重新绑定会话并恢复页面状态。",
+        "同时调整会话绑定顺序，先 setSession 再 configure，避免委托被覆盖。"
       ]
     },
     {
-      "title": "修复（相比上一轮构建）",
+      "title": "验证",
       "items": [
-        "启动闪退修复一：GeckoRuntime 必须先于 GeckoView.setSession 创建，否则 SessionAccessibility 初始化空指针；已在 BrowserApp 启动早期预热 GeckoEnv。",
-        "启动闪退修复二：本地 AAR 不带 POM 传递依赖，补齐 snakeyaml/play-services-fido，避免 GeckoRuntime 初始化时 ClassNotFoundException。",
-        "清理缓存/站点数据改用 GeckoView 162 真实 ClearFlags（COOKIES/NETWORK_CACHE/IMAGE_CACHE/SITE_DATA），不再下发不存在的位标志。"
+        "模拟器实测：输入关键词回车后正常加载 Bing 搜索结果页，地址栏同步更新为结果页 URL。",
+        "启动无 GeckoView NPE，导航回调正常触发。"
       ]
     },
     {
-      "title": "安全加固",
+      "title": "继承",
       "items": [
-        "扩展桥接改为每会话独立 nonce（SecureRandom 128bit、一次性消费、5s 超时），原生侧只接受主框架回传，结果与 URL 长度设上限。",
-        "移除全局 usesCleartextTraffic，改 networkSecurityConfig 默认禁明文，仅放行本机回环地址。",
-        "更新器强制 sha256 非空且为 64 位十六进制；apkUrl 必须 https 且域名在白名单；下载后校验包名与 versionCode。"
-      ]
-    },
-    {
-      "title": "发布与分发",
-      "items": [
-        "更新清单新增 NAS 镜像源（自建 https 静态分发），与 GitHub raw、jsDelivr 三源取最高 versionCode。",
-        "签名证书与 1.8.0-pre 一致（SHA-256 bcc8bb1b…ecce6），可直接覆盖升级，无需卸载。"
+        "继承 2.1.0 全部功能：崩溃日志上报、更新通道、广告拦截、站点信息、地址栏收起与补全、设置页搜索、默认浏览器申请。",
+        "继承 2.0.1 启动修复：Gecko 子进程不再重复初始化运行时。"
       ]
     }
   ],
   "history": [
+    {
+      "versionName": "2.1.0",
+      "versionCode": 23,
+      "notes": "2.1.0/23 全量整合版：新增崩溃与诊断日志自动上报（自建 NAS 日志服务）、更新通道与跳过版本、广告与追踪拦截、站点信息面板、地址栏滚动收起与输入补全、自定义主页与搜索模板、设置页搜索与默认浏览器一键申请；更新说明在浏览器内分组展示。"
+    },
+    {
+      "versionName": "2.0.1",
+      "versionCode": 22,
+      "notes": "修复延迟闪退（2.0.1/22）：Gecko 子进程重复执行 Application.onCreate、各自创建 GeckoRuntime 抢占 profile，导致主进程约 6 秒后被 SIGKILL；改为非主进程只初始化日志，主进程才建 runtime/store/tabs。"
+    },
+    {
+      "versionName": "2.0.0",
+      "versionCode": 21,
+      "notes": "GeckoView 162 内核正式切换版（2.0.0/21）：浏览内核由系统 WebView 换成 GeckoView，新增共享存储、站点数据清理与同步 JS 求值桥接；修复启动闪退，加固更新链路。"
+    },
     {
       "versionName": "1.8.0-pre",
       "versionCode": 20,
@@ -57,11 +65,6 @@
       "versionName": "1.6.9",
       "versionCode": 17,
       "notes": "菜单 6 行、门禁脚本、镜像通道"
-    },
-    {
-      "versionName": "1.6.9",
-      "versionCode": 17,
-      "notes": "菜单恢复 6 行（书签与历史记录），设置只留菜单头部齿轮；深色开关与自定义起始页修复同版"
     },
     {
       "versionName": "1.6.8",
